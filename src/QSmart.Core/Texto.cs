@@ -145,7 +145,17 @@ public static class Texto
         => Regex.Replace(SemAcento(s ?? "").ToLowerInvariant(), @"[\s._-]+", " ").Trim();
 
     public static string NomeSegmento(string seg)
-        => NomesSegmento.TryGetValue(seg, out var n) ? n : TitleCase(seg.Replace("_", " "));
+        => NomesSegmento.TryGetValue(seg, out var n) ? n : Conectivos(TitleCase(seg.Replace("_", " ")));
+
+    static readonly HashSet<string> Minusculas = new(StringComparer.OrdinalIgnoreCase) { "de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos", "a", "o", "para", "por", "com" };
+
+    /// <summary>"Fonte De Renda" → "Fonte de Renda": preposições e artigos em minúsculas (menos a primeira palavra).</summary>
+    static string Conectivos(string s)
+    {
+        var p = s.Split(' ');
+        for (int i = 1; i < p.Length; i++) if (Minusculas.Contains(p[i])) p[i] = p[i].ToLowerInvariant();
+        return string.Join(' ', p);
+    }
 
     /// <summary>str.title() do Python.</summary>
     public static string TitleCase(string s)

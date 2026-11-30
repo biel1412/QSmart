@@ -1,0 +1,128 @@
+// Testes automáticos do servidor do QSmart (worker). Rodam com: node --test tests/servidor
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+import { carregarWorker, novoAmbiente, cliente } from "./banco.mjs";
+
+let worker;
+before(async () => { worker = await carregarWorker(); });
+
+// cria contas; a primeira vira administradora, as outras são aprovadas por ela
+async function preparar(nomes = ["ana.admin", "bia.lider", "caio.lider", "duda.lider"]) {
+  const { db, env } = novoAmbiente();
+  const c = cliente(worker, env);
+  for (const u of nomes) {
+    const [n, s] = u.split(".");
+    await c.api("POST", "cadastro", { corpo: { usuario: u, nome: n, sobrenome: s, senha: "segredo123" } });
+  }
+  const adm = await c.entrar(nomes[0]);
+  const lista = (await c.api("GET", "admin/usuarios", { token: adm })).dados;
+  const ids = Object.fromEntries((lista.usuarios || lista).map(x => [x.usuario, x.id]));
+  for (const u of nomes.slice(1)) await c.api("POST", "admin/usuario", { corpo: { id: ids[u], status: "ativo", papel: "lideranca" }, token: adm });
+  return { db, env, c, adm, ids };
+}
+
+test("Portal da Transparência e IA: sem sessão do QSmart, o servidor recusa (401)", async () => {
+  const { c } = await preparar(["ana.admin"]);
+  const portal = await c.chamar("GET", "/api-de-dados/servidores?pagina=1");
+  assert.equal(portal.status, 401);
+  const ia = await c.chamar("POST", "/groq/openai/v1/chat/completions", { corpo: { model: "x", messages: [] } });
+  assert.equal(ia.status, 401);
+  const falsa = await c.chamar("GET", "/api-de-dados/servidores", { cabecalhos: { "X-QSmart-Sessao": "token-inventado" } });
+  assert.equal(falsa.status, 401);
+});
+
+test("Senha errada 5 vezes: a conta trava, mesmo com a senha certa depois", async () => {
+  const { c } = await preparar(["ana.admin", "bia.lider"]);
+  for (let i = 0; i < 5; i++) assert.equal((await c.api("POST", "entrar", { corpo: { usuario: "bia.lider", senha: "errada" } })).status, 401);
+  const certa = await c.api("POST", "entrar", { corpo: { usuario: "bia.lider", senha: "segredo123" } });
+  assert.equal(certa.status, 429);
+  assert.equal(certa.dados.token, undefined);
+});
+
+test("Login: a mensagem não revela se o usuário existe", async () => {
+  const { c } = await preparar(["ana.admin"]);
+  const naoExiste = await c.api("POST", "entrar", { corpo: { usuario: "ninguem.aqui", senha: "x" } });
+  const senhaErrada = await c.api("POST", "entrar", { corpo: { usuario: "ana.admin", senha: "x" } });
+  assert.equal(naoExiste.status, 401);
+  assert.equal(naoExiste.dados.erro, senhaErrada.dados.erro);
+});
+
+test("Muitas tentativas erradas da mesma rede: bloqueia a rede, outra rede segue normal", async () => {
+  const { env } = await preparar(["ana.admin"]);
+  const rede = cliente(worker, env, "203.0.113.9");
+  let ultimo;
+  for (let i = 0; i < 31; i++) ultimo = await rede.api("POST", "entrar", { corpo: { usuario: `teste${i}.x`, senha: "x" } });
+  assert.equal(ultimo.status, 429);
+  const outra = cliente(worker, env, "198.51.100.7");
+  assert.ok(await outra.entrar("ana.admin"), "outra rede deveria conseguir entrar");
+});
+
+test("Tela bloqueada: tudo devolve 423 até digitar a senha", async () => {
+  const { c } = await preparar(["ana.admin"]);
+  const t = await c.entrar("ana.admin");
+  assert.equal((await c.api("POST", "conta/travar", { token: t, corpo: {} })).status, 200);
+  assert.equal((await c.api("GET", "chat/resumo", { token: t })).status, 423);
+  // proxies também ficam fechados com a tela bloqueada
+  assert.equal((await c.chamar("GET", "/api-de-dados/x", { cabecalhos: { "X-QSmart-Sessao": t } })).status, 401);
+  assert.equal((await c.api("POST", "conta/destravar", { token: t, corpo: { senha: "errada" } })).status, 401);
+  assert.equal((await c.api("POST", "conta/destravar", { token: t, corpo: { senha: "segredo123" } })).status, 200);
+  assert.equal((await c.api("GET", "chat/resumo", { token: t })).status, 200);
+});
+
+test("Grupos temporários: só quem está no grupo vê e escreve", async () => {
+  const { c, ids } = await preparar();
+  const [bia, caio, duda] = [await c.entrar("bia.lider"), await c.entrar("caio.lider"), await c.entrar("duda.lider")];
+  const g = await c.api("POST", "chat/grupo", { token: bia, corpo: { nome: "Plantão", dias: 2, membros: [ids["caio.lider"]] } });
+  assert.equal(g.status, 200);
+  const gid = g.dados.id;
+  assert.equal((await c.api("POST", "chat/grupo/msg", { token: caio, corpo: { id: gid, texto: "oi, time" } })).status, 200);
+  // a Duda não foi convidada: não vê o grupo na lista, não lê e não escreve
+  const listaDuda = (await c.api("GET", "chat/resumo", { token: duda })).dados;
+  assert.equal(listaDuda.grupos.length, 0);
+  assert.equal((await c.api("GET", `chat/grupo?id=${gid}`, { token: duda })).status, 404);
+  assert.equal((await c.api("POST", "chat/grupo/msg", { token: duda, corpo: { id: gid, texto: "entrei?" } })).status, 404);
+  // quem está vê a mensagem
+  const visto = (await c.api("GET", `chat/grupo?id=${gid}`, { token: bia })).dados;
+  assert.ok(visto.msgs.some(m => m.texto === "oi, time"));
+});
+
+test("Grupos: duram no máximo 5 dias", async () => {
+  const { c, ids } = await preparar();
+  const bia = await c.entrar("bia.lider");
+  const r = await c.api("POST", "chat/grupo", { token: bia, corpo: { nome: "Longo", dias: 6, membros: [ids["caio.lider"]] } });
+  assert.equal(r.status, 400);
+});
+
+test("Mensagens ficam cifradas no banco (LGPD)", async () => {
+  const { c, db, ids } = await preparar();
+  const bia = await c.entrar("bia.lider");
+  const g = await c.api("POST", "chat/grupo", { token: bia, corpo: { nome: "Sigilo", dias: 1, membros: [ids["caio.lider"]] } });
+  await c.api("POST", "chat/grupo/msg", { token: bia, corpo: { id: g.dados.id, texto: "CPF 123.456.789-00" } });
+  const bruto = db.prepare("SELECT texto FROM chat_grupo_msgs").all().map(x => x.texto).join(" ");
+  assert.ok(!bruto.includes("123.456"), "o texto não pode aparecer aberto no banco");
+  const nomes = db.prepare("SELECT nome FROM chat_grupos").all().map(x => x.nome).join(" ");
+  assert.ok(!nomes.includes("Sigilo"));
+});
+
+test("Auditoria: só o administrador abre, e o login fica registrado", async () => {
+  const { c, adm } = await preparar(["ana.admin", "bia.lider"]);
+  const bia = await c.entrar("bia.lider");
+  assert.equal((await c.api("GET", "admin/auditoria", { token: bia })).status, 403);
+  const r = await c.api("GET", "admin/auditoria", { token: adm });
+  assert.equal(r.status, 200);
+  assert.ok(JSON.stringify(r.dados).includes("login"), "o registro deveria ter entradas de login");
+});
+
+test("Respostas da API não ficam em cache e têm cabeçalhos de proteção", async () => {
+  const { c } = await preparar(["ana.admin"]);
+  const t = await c.entrar("ana.admin");
+  const r = await c.api("GET", "chat/resumo", { token: t });
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
+  assert.equal(r.headers.get("X-Content-Type-Options"), "nosniff");
+});
+
+test("Site de fora (outra origem) não recebe liberação de CORS", async () => {
+  const { env } = await preparar(["ana.admin"]);
+  const r = await worker.fetch(new Request("http://teste/api/entrar", { method: "OPTIONS", headers: { Origin: "https://site-malicioso.com" } }), env, { waitUntil() { } });
+  assert.notEqual(r.headers.get("Access-Control-Allow-Origin"), "https://site-malicioso.com");
+});

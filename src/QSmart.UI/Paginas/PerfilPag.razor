@@ -123,6 +123,13 @@
             </div>
         }
 
+        <button class="pv-faixa" @onclick="() => _privacidade = true">
+            <i><Icone Nome="escudo" Tamanho="18" /></i>
+            <span><b>Seus dados e privacidade</b><small>o que o QSmart guarda, por quanto tempo, quem vê e os seus direitos (LGPD)</small></span>
+            <Icone Nome="direita" Tamanho="16" />
+        </button>
+        @if (_privacidade) { <AvisoPrivacidade AoFechar="() => _privacidade = false" /> }
+
         @if (p.Coordenacao)
         {
             <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("base")' aria-expanded="@(!Fechada("base"))" title="@(Fechada("base") ? "Mostrar" : "Encolher")"><b>Base de colaboradores</b><span>cadastrada pelas lideranças · alimenta o One a One e as Férias</span><i class="pf-dobra @(Fechada("base") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
@@ -404,6 +411,7 @@
 }
 
 @code {
+    bool _privacidade;
     // ---------------- tema da plataforma (administrador) ----------------
     static readonly (string k, string nome, string emoji, string desc)[] TemasFesta =
     {

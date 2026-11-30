@@ -197,6 +197,7 @@ else
 <JanelasHost />
 @if (E.Iniciado && E.Conta.Logado) { <MrSmartChat /> }
 @if (E.Iniciado && E.Conta.Logado && E.Conta.Travada) { <TelaTravada /> }
+else if (E.Iniciado && E.Conta.Logado && _avisoPriv) { <AvisoPrivacidade PedirCiente="true" AoFechar="CienteAviso" /> }
 
 @code {
     bool _menuMovel;
@@ -294,12 +295,27 @@ else
             _ = E.Chat.AtualizarResumo(); _timerChat ??= new System.Threading.Timer(_ => InvokeAsync(TiqueChat), null, 4000, 4000);
             _timerInativo ??= new System.Threading.Timer(_ => InvokeAsync(ChecarInatividade), null, 20000, 20000);
             if (E.Conta.Perfil?.Papel == "admin" && !E.Conta.Visao) _ = ChecarUso();
+            if (!E.Conta.Visao) _ = ChecarAvisoPriv();
         }
-        else if (!E.Conta.Logado) { _logadoAntes = false; _sino = false; _chat = false; _aviso = null; _timerSino?.Dispose(); _timerSino = null; _timerChat?.Dispose(); _timerChat = null; _timerInativo?.Dispose(); _timerInativo = null; }
+        else if (!E.Conta.Logado) { _logadoAntes = false; _avisoPriv = false; _sino = false; _chat = false; _aviso = null; _timerSino?.Dispose(); _timerSino = null; _timerChat?.Dispose(); _timerChat = null; _timerInativo?.Dispose(); _timerInativo = null; }
         Atualizar();
     }
     // trava por inatividade: sem clique, tecla, rolagem ou toque por Conta.InativoMin minutos
     System.Threading.Timer? _timerInativo;
+
+    // aviso de privacidade: aparece uma vez por pessoa (e de novo se o texto mudar de versão)
+    bool _avisoPriv;
+    string ChavePriv => "qsmart.privacidade." + (E.Conta.Perfil?.Usuario ?? "");
+    async Task ChecarAvisoPriv()
+    {
+        try { _avisoPriv = await E.Nav.Ler(ChavePriv) != AvisoPrivacidade.Versao; } catch { _avisoPriv = false; }
+        StateHasChanged();
+    }
+    async Task CienteAviso()
+    {
+        _avisoPriv = false;
+        try { await E.Nav.Gravar(ChavePriv, AvisoPrivacidade.Versao); } catch { }
+    }
     async Task ChecarInatividade()
     {
         if (!E.Conta.Logado || E.Conta.Travada) return;

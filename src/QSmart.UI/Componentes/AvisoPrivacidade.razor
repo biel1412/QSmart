@@ -1,0 +1,110 @@
+@* Aviso de privacidade (LGPD): o que o QSmart guarda, para quê, onde, por quanto tempo e quem vê.
+   Abre pelo link da tela de entrada, pelo Perfil e, uma vez por pessoa, logo depois do primeiro acesso. *@
+
+<div class="pv-fundo" @onclick="Fora">
+    <div class="pv-card" role="dialog" aria-modal="true" aria-labelledby="pv-tit" @onclick:stopPropagation="true">
+        <header class="pv-cab">
+            <span class="pv-selo"><Icone Nome="escudo" Tamanho="26" /></span>
+            <div>
+                <h2 id="pv-tit">Como o QSmart cuida dos seus dados</h2>
+                <small>Aviso de privacidade · Lei Geral de Proteção de Dados (Lei 13.709/2018) · atualizado em @Atualizado</small>
+            </div>
+            @if (!PedirCiente) { <button class="pv-x" title="Fechar" @onclick="Fechar"><Icone Nome="x" Tamanho="18" /></button> }
+        </header>
+
+        <div class="pv-corpo">
+            <p class="pv-intro">O QSmart é uma ferramenta interna de trabalho da área de qualidade. Ele guarda só o necessário para as análises, o acompanhamento das equipes e a comunicação entre vocês, e nada disso é vendido ou repassado a terceiros.</p>
+
+            <div class="pv-grade">
+                <section style="--c:#7C3AED">
+                    <i><Icone Nome="documento" Tamanho="18" /></i>
+                    <h3>O que guardamos</h3>
+                    <ul>
+                        <li><b>Sua conta:</b> nome, usuário, foto, papel e equipe.</li>
+                        <li><b>Senha e código de recuperação:</b> só embaralhados (hash). Ninguém consegue lê-los, nem o administrador.</li>
+                        <li><b>Equipes:</b> nome, admissão e nascimento dos colaboradores, registros do One a One, férias e day off, cadastrados pelas lideranças e coordenações.</li>
+                        <li><b>O que você escreve:</b> mensagens, grupos, Smart Notes e publicações do feed.</li>
+                    </ul>
+                </section>
+
+                <section style="--c:#0891B2">
+                    <i><Icone Nome="cadeado" Tamanho="18" /></i>
+                    <h3>Onde fica e como protegemos</h3>
+                    <ul>
+                        <li>Os dados ficam no servidor do QSmart (Cloudflare), sempre com conexão segura (HTTPS).</li>
+                        <li>Nomes, mensagens e registros das equipes são <b>cifrados</b> (AES-256) antes de gravar.</li>
+                        <li>As planilhas que você abre são analisadas <b>no seu navegador</b> e não sobem para o servidor.</li>
+                        <li>O histórico e as preferências ficam guardados no seu navegador, também cifrados.</li>
+                    </ul>
+                </section>
+
+                <section style="--c:#F59E0B">
+                    <i><Icone Nome="relogio" Tamanho="18" /></i>
+                    <h3>Por quanto tempo</h3>
+                    <ul>
+                        <li><b>Conversas:</b> apagadas depois de 10 dias.</li>
+                        <li><b>Grupos:</b> somem ao vencer, em até 5 dias.</li>
+                        <li><b>Registro de segurança</b> (entradas, IP, local aproximado e aparelho): 6 meses.</li>
+                        <li><b>Sessão:</b> expira em 12 horas, e a tela trava após 25 minutos sem uso.</li>
+                        <li><b>Conta:</b> enquanto você usar o QSmart. Ao sair da área, o administrador a exclui.</li>
+                    </ul>
+                </section>
+
+                <section style="--c:#10B981">
+                    <i><Icone Nome="usuarios" Tamanho="18" /></i>
+                    <h3>Quem vê</h3>
+                    <ul>
+                        <li>Cada pessoa vê o que o seu papel permite: a liderança vê a própria equipe, e a coordenação vê as equipes dela.</li>
+                        <li>O administrador aprova acessos e pode “ver como” outra pessoa para dar suporte, só para leitura. Isso fica registrado.</li>
+                        <li>Mensagens de grupo: só quem está no grupo.</li>
+                    </ul>
+                </section>
+
+                <section style="--c:#EC4899">
+                    <i><Icone Nome="faisca" Tamanho="18" /></i>
+                    <h3>Serviços de fora</h3>
+                    <ul>
+                        <li><b>Mr. Smart:</b> o texto que você envia vai para um serviço de inteligência artificial (Groq) para gerar a resposta. <b>Não coloque CPF, número de conta ou dados de cooperados</b> nas perguntas.</li>
+                        <li><b>Portal da Transparência:</b> as consultas vão para a base pública do governo federal.</li>
+                    </ul>
+                </section>
+
+                <section style="--c:#6366F1">
+                    <i><Icone Nome="check" Tamanho="18" /></i>
+                    <h3>Seus direitos</h3>
+                    <ul>
+                        <li>Saber quais dados seus existem, pedir cópia, correção ou exclusão, e saber com quem são compartilhados.</li>
+                        <li>Você mesmo pode ver e encerrar os aparelhos conectados no seu Perfil.</li>
+                        <li>Para qualquer pedido, fale com o administrador do QSmart.</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+
+        <footer class="pv-pe">
+            @if (PedirCiente)
+            {
+                <small>Você pode rever este aviso quando quiser, no seu Perfil.</small>
+                <button class="btn pv-ok" @onclick="Fechar"><Icone Nome="check" Tamanho="16" /> Li e entendi</button>
+            }
+            else
+            {
+                <small>Dúvidas? Fale com o administrador do QSmart.</small>
+                <button class="btn btn-sec" @onclick="Fechar">Fechar</button>
+            }
+        </footer>
+    </div>
+</div>
+
+@code {
+    public const string Atualizado = "30/11/2026";
+    /// <summary>Versão do texto: se mudar algo importante, troque aqui e todos verão o aviso de novo.</summary>
+    public const string Versao = "2026-11-30";
+
+    /// <summary>Mostrado depois do login: precisa clicar em "Li e entendi" (não fecha clicando fora).</summary>
+    [Parameter] public bool PedirCiente { get; set; }
+    [Parameter] public EventCallback AoFechar { get; set; }
+
+    Task Fechar() => AoFechar.InvokeAsync();
+    Task Fora() => PedirCiente ? Task.CompletedTask : Fechar();
+}

@@ -100,13 +100,15 @@
             @Erro()
             <button class="ac-bt" @onclick="Recuperar" disabled="@_ocupado">@if (_ocupado) { <span class="ia-spin"></span> } Trocar a senha</button>
         }
+        <button class="ac-priv" @onclick="() => _privacidade = true"><Icone Nome="escudo" Tamanho="14" /> Como cuidamos dos seus dados</button>
     </div>
 </div>
+@if (_privacidade) { <AvisoPrivacidade AoFechar="() => _privacidade = false" /> }
 
 @code {
     string _modo = "entrar", _usuario = "", _senha = "", _senha2 = "", _nome = "", _sobrenome = "", _codigoDigitado = "";
     string? _erro, _codigo, _aviso;
-    bool _ocupado, _ver, _lembrar = true, _trocar, _ativo, _copiado;
+    bool _privacidade, _ocupado, _ver, _lembrar = true, _trocar, _ativo, _copiado;
     (string usuario, string nome, string foto)? _lembrado;
 
     protected override async Task OnInitializedAsync()

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Testes automáticos das regras do QSmart. Sem pacotes externos: roda com dotnet run (projeto tests/QSmart.Testes).
+       Sai com código 1 se algum teste falhar (a publicação no GitHub para antes de publicar). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/QSmart.Core/QSmart.Core.csproj" />
+  </ItemGroup>
+</Project>

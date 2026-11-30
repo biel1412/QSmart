@@ -29,6 +29,17 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      # Se algum teste falhar, a publicação para aqui e o site no ar continua o mesmo.
+      - name: Testes das regras (férias, 1:1, evolução, exclusões)
+        run: dotnet run --project tests/QSmart.Testes -c Release
+
+      - name: Testes do servidor (login, bloqueios, grupos, auditoria)
+        run: node --test "tests/servidor/*.test.mjs"
+
       - name: Ferramentas de WebAssembly (compilação AOT)
         run: dotnet workload install wasm-tools
 
