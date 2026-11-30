@@ -3639,3 +3639,11 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .sx-card { align-items: stretch; }
 .sx-linha { width: 100%; box-sizing: border-box; border-bottom-color: rgba(148,163,184,.18); }
 .sx-ic { background: rgba(148,163,184,.14); color: inherit; }
+
+/* Perfil: seção que encolhe */
+.pf-sec-dobra { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; gap: 12px; margin: 30px 0 14px; width: 100%; border-radius: 10px; }
+.pf-sec-dobra b { font-size: 19px; } .pf-sec-dobra span { color: #8FA0BC; flex: 1; }
+.pf-sec-dobra:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.pf-sec-dobra:focus-visible { outline: 2px solid var(--brand, #0D9488); outline-offset: 4px; }
+.pf-dobra { align-self: center; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); transform: rotate(-90deg); transition: transform .2s; font-style: normal; }
+.pf-dobra.aberto { transform: rotate(0); }

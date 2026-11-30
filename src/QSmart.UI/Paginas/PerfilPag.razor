@@ -261,42 +261,48 @@
 
         @if (p.Admin)
         {
-            <div class="pf-sec"><b>Tema da plataforma</b><span>layout comemorativo · vale para todo mundo, inclusive na tela de entrada</span></div>
-            <div class="pf-card tm-card">
-                <div class="tm-opcoes">
-                    @foreach (var (k, nome, emoji, desc) in TemasFesta)
-                    {
-                        var kk = k;
-                        var ehNatal = k == "natal";
-                        var chave = ehNatal ? NatalVar : k;
-                        var emUso = Grupo(E.Festa) == k;
-                        <div class="tm-op tm-@(k == "" ? "padrao" : chave) @(Grupo(_temaSel) == k ? "sel" : "")" role="button" tabindex="0" @onclick="() => _temaSel = ehNatal ? NatalVar : kk">
-                            <span class="tm-prev"><i></i><i></i><i></i><em>@emoji</em></span>
-                            <b>@nome</b>
-                            @if (ehNatal)
-                            {
-                                <span class="tm-var">
-                                    <button class="@(NatalVar == "natal" ? "on" : "")" @onclick:stopPropagation="true" @onclick="@(() => { _natalVar = "natal"; _temaSel = "natal"; })">Clássico</button>
-                                    <button class="@(NatalVar == "natalsuave" ? "on" : "")" @onclick:stopPropagation="true" @onclick="@(() => { _natalVar = "natalsuave"; _temaSel = "natalsuave"; })">Suave</button>
-                                </span>
-                                <small>@(NatalVar == "natal" ? "vermelho e verde, neve, pisca-pisca e gorro no logo" : "cores delicadas, bolinhas penduradas e neve leve")</small>
-                            }
-                            else { <small>@desc</small> }
-                            @if (emUso) { <span class="tm-tag">em uso@(ehNatal ? (E.Festa == "natal" ? " · clássico" : " · suave") : "")</span> }
-                        </div>
-                    }
+            <button class="pf-sec pf-sec-dobra" @onclick="DobrarTema" aria-expanded="@(!_temaFechado)" title="@(_temaFechado ? "Mostrar os temas" : "Encolher")">
+                <b>Tema da plataforma</b><span>@(_temaFechado ? $"em uso: {TemaAtualNome()}" : "layout comemorativo · vale para todo mundo, inclusive na tela de entrada")</span>
+                <i class="pf-dobra @(_temaFechado ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i>
+            </button>
+            @if (!_temaFechado)
+            {
+    <div class="pf-card tm-card">
+                    <div class="tm-opcoes">
+                        @foreach (var (k, nome, emoji, desc) in TemasFesta)
+                        {
+                            var kk = k;
+                            var ehNatal = k == "natal";
+                            var chave = ehNatal ? NatalVar : k;
+                            var emUso = Grupo(E.Festa) == k;
+                            <div class="tm-op tm-@(k == "" ? "padrao" : chave) @(Grupo(_temaSel) == k ? "sel" : "")" role="button" tabindex="0" @onclick="() => _temaSel = ehNatal ? NatalVar : kk">
+                                <span class="tm-prev"><i></i><i></i><i></i><em>@emoji</em></span>
+                                <b>@nome</b>
+                                @if (ehNatal)
+                                {
+                                    <span class="tm-var">
+                                        <button class="@(NatalVar == "natal" ? "on" : "")" @onclick:stopPropagation="true" @onclick="@(() => { _natalVar = "natal"; _temaSel = "natal"; })">Clássico</button>
+                                        <button class="@(NatalVar == "natalsuave" ? "on" : "")" @onclick:stopPropagation="true" @onclick="@(() => { _natalVar = "natalsuave"; _temaSel = "natalsuave"; })">Suave</button>
+                                    </span>
+                                    <small>@(NatalVar == "natal" ? "vermelho e verde, neve, pisca-pisca e gorro no logo" : "cores delicadas, bolinhas penduradas e neve leve")</small>
+                                }
+                                else { <small>@desc</small> }
+                                @if (emUso) { <span class="tm-tag">em uso@(ehNatal ? (E.Festa == "natal" ? " · clássico" : " · suave") : "")</span> }
+                            </div>
+                        }
+                    </div>
+                    <div class="tm-pe">
+                        @if (_temaSel != "")
+                        {
+                            <label class="tm-ate">Voltar ao normal sozinho em <input type="date" @bind="_temaAte" min="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>opcional · a partir desse dia volta ao padrão</small></label>
+                        }
+                        <span class="mola"></span>
+                        @if (E.FestaPor != "" && E.FestaEm != "") { <small class="muted">Última troca: @E.FestaPor · @DataFesta(E.FestaEm)</small> }
+                        <button class="btn btn-pri" disabled="@(_salvandoTema || (_temaSel == E.Festa && (_temaAte?.ToString("yyyy-MM-dd") ?? "") == E.FestaAte))" @onclick="AplicarTema">
+                            <Icone Nome="check" Tamanho="15" /> @(_temaSel == "" ? "Voltar ao padrão para todos" : "Aplicar para todos")</button>
+                    </div>
                 </div>
-                <div class="tm-pe">
-                    @if (_temaSel != "")
-                    {
-                        <label class="tm-ate">Voltar ao normal sozinho em <input type="date" @bind="_temaAte" min="@DateTime.Today.ToString("yyyy-MM-dd")" /><small>opcional · a partir desse dia volta ao padrão</small></label>
-                    }
-                    <span class="mola"></span>
-                    @if (E.FestaPor != "" && E.FestaEm != "") { <small class="muted">Última troca: @E.FestaPor · @DataFesta(E.FestaEm)</small> }
-                    <button class="btn btn-pri" disabled="@(_salvandoTema || (_temaSel == E.Festa && (_temaAte?.ToString("yyyy-MM-dd") ?? "") == E.FestaAte))" @onclick="AplicarTema">
-                        <Icone Nome="check" Tamanho="15" /> @(_temaSel == "" ? "Voltar ao padrão para todos" : "Aplicar para todos")</button>
-                </div>
-            </div>
+            }
 
             <div class="pf-sec"><b>Equipe e acessos</b><span>aprovar cadastros, definir papéis e equipes</span>
                 <button class="btn btn-sec pf-rec" @onclick="CarregarUsuarios"><Icone Nome="atualizar" Tamanho="14" /> Atualizar</button></div>
@@ -514,8 +520,23 @@
 
     static readonly string[] Ferramentas = Abas.Todas.Concat(Abas.Internas).Where(a => !a.Externo).Select(a => a.Chave).ToArray();
 
+    bool _temaFechado;
+    async Task DobrarTema()
+    {
+        _temaFechado = !_temaFechado;
+        try { await E.Nav.LsSet("qsmart.perfil.tema.fechado", _temaFechado ? "1" : "0"); } catch { }
+    }
+    string TemaAtualNome()
+    {
+        var f = E.Festa ?? "";
+        if (f == "") return "Padrão";
+        var t = TemasFesta.FirstOrDefault(x => x.k == f || (f.StartsWith("natal") && x.k == "natal"));
+        return t.nome is { Length: > 0 } n ? n + (f == "natalsuave" ? " · suave" : f == "natal" ? " · clássico" : "") : f;
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        try { _temaFechado = await E.Nav.LsGet("qsmart.perfil.tema.fechado") == "1"; } catch { }
         E.Conta.Mudou += Atualizar;
         await E.Conta.CarregarEu();
         if (E.Conta.Perfil?.Coordenacao == true) await LerBase();
