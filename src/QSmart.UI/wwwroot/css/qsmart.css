@@ -3647,3 +3647,10 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .pf-sec-dobra:focus-visible { outline: 2px solid var(--brand, #0D9488); outline-offset: 4px; }
 .pf-dobra { align-self: center; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); transform: rotate(-90deg); transition: transform .2s; font-style: normal; }
 .pf-dobra.aberto { transform: rotate(0); }
+
+.pf-sec.pf-sec-dobra { align-items: center; }
+.pf-sec-tit { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; border-radius: 10px; }
+.pf-sec-tit b { font-size: 19px; } .pf-sec-tit span { color: #8FA0BC; flex: 1; }
+.pf-sec-tit:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.pf-sec-tit:focus-visible { outline: 2px solid var(--brand, #0D9488); outline-offset: 4px; }
+.pf-sec-tit .pf-dobra { align-self: center; }

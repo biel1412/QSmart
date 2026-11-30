@@ -41,37 +41,43 @@
             </div>
         </section>
 
-        <div class="pf-sec"><b>Estante de troféus</b><span>sobem de bronze para prata e ouro</span></div>
-        <div class="pf-trof">
-            @foreach (var t in r.Trofeus)
-            {
-                <div class="pf-tr @(t.Grau == 0 ? "off" : "")" style="--c:@t.Cor" title="@TituloTrofeu(t)">
-                    <span class="pf-tr-g">@t.GrauNome</span>
-                    <div class="pf-tr-ic"><Icone Nome="@t.Icone" Tamanho="38" /></div>
-                    <b>@t.Nome</b>
-                    <small>@t.Valor @t.Como</small>
-                    @if (t.ProximaMeta is { } m)
-                    {
-                        <div class="pf-pb"><i style="width:@F(Math.Min(100, t.Valor * 100.0 / m))%"></i></div>
-                        <small class="pf-meta">próximo: @m</small>
-                    }
-                    else { <small class="pf-meta">nível máximo!</small> }
-                </div>
-            }
-        </div>
+        <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("trofeus")' aria-expanded="@(!Fechada("trofeus"))" title="@(Fechada("trofeus") ? "Mostrar" : "Encolher")"><b>Estante de troféus</b><span>sobem de bronze para prata e ouro</span><i class="pf-dobra @(Fechada("trofeus") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+        @if (!Fechada("trofeus"))
+        {
+            <div class="pf-trof">
+                @foreach (var t in r.Trofeus)
+                {
+                    <div class="pf-tr @(t.Grau == 0 ? "off" : "")" style="--c:@t.Cor" title="@TituloTrofeu(t)">
+                        <span class="pf-tr-g">@t.GrauNome</span>
+                        <div class="pf-tr-ic"><Icone Nome="@t.Icone" Tamanho="38" /></div>
+                        <b>@t.Nome</b>
+                        <small>@t.Valor @t.Como</small>
+                        @if (t.ProximaMeta is { } m)
+                        {
+                            <div class="pf-pb"><i style="width:@F(Math.Min(100, t.Valor * 100.0 / m))%"></i></div>
+                            <small class="pf-meta">próximo: @m</small>
+                        }
+                        else { <small class="pf-meta">nível máximo!</small> }
+                    </div>
+                }
+            </div>
+        }
 
-        <div class="pf-sec"><b>Medalhas</b><span>@r.MedalhasGanhas de @r.Medalhas.Count · passe o mouse para ver como ganhar</span></div>
-        <div class="pf-md">
-            @foreach (var m in r.Medalhas.OrderByDescending(m => m.Ganha).ThenByDescending(m => m.Progresso))
-            {
-                <div class="pf-m @(m.Ganha ? "" : "off")" style="--c:@m.Cor" title="@TituloMedalha(m)">
-                    <div class="pf-h"><Icone Nome="@m.Icone" Tamanho="28" /></div>
-                    <b>@m.Nome</b>
-                    <small>@m.Como</small>
-                    @if (!m.Ganha) { <div class="pf-pb"><i style="width:@F(m.Progresso * 100)%"></i></div> }
-                </div>
-            }
-        </div>
+        <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("medalhas")' aria-expanded="@(!Fechada("medalhas"))" title="@(Fechada("medalhas") ? "Mostrar" : "Encolher")"><b>Medalhas</b><span>@r.MedalhasGanhas de @r.Medalhas.Count · passe o mouse para ver como ganhar</span><i class="pf-dobra @(Fechada("medalhas") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+        @if (!Fechada("medalhas"))
+        {
+            <div class="pf-md">
+                @foreach (var m in r.Medalhas.OrderByDescending(m => m.Ganha).ThenByDescending(m => m.Progresso))
+                {
+                    <div class="pf-m @(m.Ganha ? "" : "off")" style="--c:@m.Cor" title="@TituloMedalha(m)">
+                        <div class="pf-h"><Icone Nome="@m.Icone" Tamanho="28" /></div>
+                        <b>@m.Nome</b>
+                        <small>@m.Como</small>
+                        @if (!m.Ganha) { <div class="pf-pb"><i style="width:@F(m.Progresso * 100)%"></i></div> }
+                    </div>
+                }
+            </div>
+        }
 
         <div class="pf-g2">
             <div class="pf-card">
@@ -89,66 +95,72 @@
             </div>
         </div>
 
-        <div class="pf-sec" id="sessoes"><b>Aparelhos conectados</b><span>onde a sua conta está aberta agora · saia dos que você não reconhece</span></div>
-        <div class="pf-card sx-card">
-            @if (_sessoes == null) { <p class="muted">Carregando…</p> }
-            else
-            {
-                @foreach (var x in _sessoes)
-                {
-                    var xx = x;
-                    <div class="sx-linha @(x.Atual ? "atual" : "")">
-                        <span class="sx-ic"><Icone Nome="@(x.Aparelho.Contains("Android") || x.Aparelho.Contains("iPhone") ? "celular" : "computador")" Tamanho="18" /></span>
-                        <div class="sx-txt">
-                            <b>@x.Aparelho @if (x.Atual) { <em>este aparelho</em> } @if (x.Travada) { <em class="trav">tela travada</em> }</b>
-                            <small>@(x.Local != "" ? x.Local + " · " : "")entrou @QuandoSess(x.Criada) · último uso @QuandoSess(x.Ultimo)</small>
-                        </div>
-                        @if (!x.Atual) { <button class="btn btn-sec btn-peq" @onclick="() => SairSessao(xx.Id)"><Icone Nome="sair" Tamanho="14" /> Sair</button> }
-                    </div>
-                }
-                <div class="sx-rodape">
-                    <small class="muted">A tela trava sozinha depois de @QSmart.UI.Servicos.Conta.InativoMin minutos sem uso. Ao entrar por um navegador novo, você recebe um aviso no sininho.</small>
-                    @if (_sessoes.Count(x => !x.Atual) > 0) { <button class="btn btn-sec btn-peq sx-todos" @onclick="SairOutras">Sair de todos os outros</button> }
-                </div>
-                @if (_msgSess != "") { <p class="muted pequeno">@_msgSess</p> }
-            }
-        </div>
-
-        @if (p.Coordenacao)
+        <div class="pf-sec pf-sec-dobra" id="sessoes"><button class="pf-sec-tit" @onclick='() => Dobrar("sessoes")' aria-expanded="@(!Fechada("sessoes"))" title="@(Fechada("sessoes") ? "Mostrar" : "Encolher")"><b>Aparelhos conectados</b><span>onde a sua conta está aberta agora · saia dos que você não reconhece</span><i class="pf-dobra @(Fechada("sessoes") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+        @if (!Fechada("sessoes"))
         {
-            <div class="pf-sec"><b>Base de colaboradores</b><span>cadastrada pelas lideranças · alimenta o One a One e as Férias</span></div>
-            <div class="pf-card pf-base">
-                <div class="pf-base-ac">
-                    <span class="pf-base-ic"><Icone Nome="grade-planilha" Tamanho="26" /></span>
-                    <div>
-                        <b>A base agora vem das lideranças</b>
-                        <p class="muted pequeno">Para não haver duas planilhas brigando, quem carrega a planilha de colaboradores (nome, admissão e nascimento) é cada <b>liderança</b>, em Perfil › Minha equipe.
-                            Tudo o que elas cadastram chega aqui na hora, no One a One e nas Férias. A coordenação continua podendo ver, ajustar, transferir e excluir pessoa por pessoa no botão abaixo.</p>
-                    </div>
-                </div>
-                <div class="pf-base-info">
-                    @if (_base == null) { <p class="muted pequeno"><span class="ia-spin pequeno"></span> Carregando…</p> }
-                    else
+            <div class="pf-card sx-card">
+                @if (_sessoes == null) { <p class="muted">Carregando…</p> }
+                else
+                {
+                    @foreach (var x in _sessoes)
                     {
-                        <button class="btn btn-sec pf-base-ver" @onclick="AbrirColabs"><Icone Nome="usuarios" Tamanho="15" /> @(_colabsAberto ? "Fechar a lista" : "Ver, adicionar e excluir colaboradores")</button>
-                        <div class="pf-base-coords">
-                            @foreach (var c in (_base["coordenacoes"] as System.Text.Json.Nodes.JsonArray ?? new()).Where(c => Txt(c, "nome") != ""))
-                            {
-                                var dono = TxtOuNulo(c, "coordenador");
-                                <div class="@(Sim(c, "minha") ? "pf-base-c minha" : "pf-base-c")">
-                                    <b>@Txt(c, "nome")</b>
-                                    <span>@Num(c, "pessoas") pessoas</span>
-                                    @if (dono != null) { <em class="ok"><Icone Nome="check" Tamanho="12" /> @dono</em> }
-                                    else { <em class="sem" title="Nenhuma conta de coordenador com esse nome. O administrador pode escrever esse nome no campo Equipe do coordenador, em Equipe e acessos."><Icone Nome="alerta" Tamanho="12" /> sem coordenador</em> }
-                                </div>
-                            }
+                        var xx = x;
+                        <div class="sx-linha @(x.Atual ? "atual" : "")">
+                            <span class="sx-ic"><Icone Nome="@(x.Aparelho.Contains("Android") || x.Aparelho.Contains("iPhone") ? "celular" : "computador")" Tamanho="18" /></span>
+                            <div class="sx-txt">
+                                <b>@x.Aparelho @if (x.Atual) { <em>este aparelho</em> } @if (x.Travada) { <em class="trav">tela travada</em> }</b>
+                                <small>@(x.Local != "" ? x.Local + " · " : "")entrou @QuandoSess(x.Criada) · último uso @QuandoSess(x.Ultimo)</small>
+                            </div>
+                            @if (!x.Atual) { <button class="btn btn-sec btn-peq" @onclick="() => SairSessao(xx.Id)"><Icone Nome="sair" Tamanho="14" /> Sair</button> }
                         </div>
                     }
-                </div>
+                    <div class="sx-rodape">
+                        <small class="muted">A tela trava sozinha depois de @QSmart.UI.Servicos.Conta.InativoMin minutos sem uso. Ao entrar por um navegador novo, você recebe um aviso no sininho.</small>
+                        @if (_sessoes.Count(x => !x.Atual) > 0) { <button class="btn btn-sec btn-peq sx-todos" @onclick="SairOutras">Sair de todos os outros</button> }
+                    </div>
+                    @if (_msgSess != "") { <p class="muted pequeno">@_msgSess</p> }
+                }
             </div>
         }
 
-        @if (p.Coordenacao && _colabsAberto)
+        @if (p.Coordenacao)
+        {
+            <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("base")' aria-expanded="@(!Fechada("base"))" title="@(Fechada("base") ? "Mostrar" : "Encolher")"><b>Base de colaboradores</b><span>cadastrada pelas lideranças · alimenta o One a One e as Férias</span><i class="pf-dobra @(Fechada("base") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+            @if (!Fechada("base"))
+            {
+                <div class="pf-card pf-base">
+                    <div class="pf-base-ac">
+                        <span class="pf-base-ic"><Icone Nome="grade-planilha" Tamanho="26" /></span>
+                        <div>
+                            <b>A base agora vem das lideranças</b>
+                            <p class="muted pequeno">Para não haver duas planilhas brigando, quem carrega a planilha de colaboradores (nome, admissão e nascimento) é cada <b>liderança</b>, em Perfil › Minha equipe.
+                                Tudo o que elas cadastram chega aqui na hora, no One a One e nas Férias. A coordenação continua podendo ver, ajustar, transferir e excluir pessoa por pessoa no botão abaixo.</p>
+                        </div>
+                    </div>
+                    <div class="pf-base-info">
+                        @if (_base == null) { <p class="muted pequeno"><span class="ia-spin pequeno"></span> Carregando…</p> }
+                        else
+                        {
+                            <button class="btn btn-sec pf-base-ver" @onclick="AbrirColabs"><Icone Nome="usuarios" Tamanho="15" /> @(_colabsAberto ? "Fechar a lista" : "Ver, adicionar e excluir colaboradores")</button>
+                            <div class="pf-base-coords">
+                                @foreach (var c in (_base["coordenacoes"] as System.Text.Json.Nodes.JsonArray ?? new()).Where(c => Txt(c, "nome") != ""))
+                                {
+                                    var dono = TxtOuNulo(c, "coordenador");
+                                    <div class="@(Sim(c, "minha") ? "pf-base-c minha" : "pf-base-c")">
+                                        <b>@Txt(c, "nome")</b>
+                                        <span>@Num(c, "pessoas") pessoas</span>
+                                        @if (dono != null) { <em class="ok"><Icone Nome="check" Tamanho="12" /> @dono</em> }
+                                        else { <em class="sem" title="Nenhuma conta de coordenador com esse nome. O administrador pode escrever esse nome no campo Equipe do coordenador, em Equipe e acessos."><Icone Nome="alerta" Tamanho="12" /> sem coordenador</em> }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+
+        @if (p.Coordenacao && _colabsAberto && !Fechada("base"))
         {
             var lista = Colabs();
             var lids = (E.OneBase?.Pessoas ?? new()).Select(x => x.Lideranca).Where(x => x != "").Distinct().OrderBy(x => x).ToList();
@@ -182,90 +194,90 @@
 
         @if (p.Papel == "lideranca")
         {
-            <div class="pf-sec"><b>Minha equipe</b><span>nome, admissão e nascimento · a coordenação já recebe no One a One e nas Férias</span></div>
-            <div class="pf-card pf-base">
-                <div class="pf-base-ac">
-                    <span class="pf-base-ic"><Icone Nome="usuarios" Tamanho="26" /></span>
-                    <div>
-                        <b>Cadastre seus colaboradores</b>
-                        <p class="muted pequeno">Carregue uma planilha com <b>Nome</b>, <b>Data de admissão</b> e <b>Data de nascimento</b> (baixe o modelo; uma coluna Liderança, se houver, é ignorada: todo mundo entra na sua equipe) ou adicione um por um abaixo.
-                            Só as lideranças carregam planilha. Quem é da sua equipe e não veio na planilha sai da equipe, com o histórico guardado. No dia do aniversário, administradores, coordenação e lideranças recebem um aviso no sininho.</p>
-                        <div class="pf-base-bts">
-                            <label class="btn btn-pri @(_lidEnviando ? "disabled" : "")">
-                                @if (_lidEnviando) { <span class="ia-spin pequeno"></span> <span>Enviando…</span> } else { <Icone Nome="upload" Tamanho="15" /> <span>Carregar planilha (.xlsx ou .csv)</span> }
-                                <InputFile OnChange="CarregarLid" accept=".xlsx,.xlsm,.csv" @key="_chaveLid" disabled="@_lidEnviando" />
-                            </label>
-                            <button class="btn btn-sec" @onclick="BaixarModeloLid"><Icone Nome="download" Tamanho="15" /> Baixar modelo</button>
+            <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("equipe")' aria-expanded="@(!Fechada("equipe"))" title="@(Fechada("equipe") ? "Mostrar" : "Encolher")"><b>Minha equipe</b><span>nome, admissão e nascimento · a coordenação já recebe no One a One e nas Férias</span><i class="pf-dobra @(Fechada("equipe") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+            @if (!Fechada("equipe"))
+            {
+                <div class="pf-card pf-base">
+                    <div class="pf-base-ac">
+                        <span class="pf-base-ic"><Icone Nome="usuarios" Tamanho="26" /></span>
+                        <div>
+                            <b>Cadastre seus colaboradores</b>
+                            <p class="muted pequeno">Carregue uma planilha com <b>Nome</b>, <b>Data de admissão</b> e <b>Data de nascimento</b> (baixe o modelo; uma coluna Liderança, se houver, é ignorada: todo mundo entra na sua equipe) ou adicione um por um abaixo.
+                                Só as lideranças carregam planilha. Quem é da sua equipe e não veio na planilha sai da equipe, com o histórico guardado. No dia do aniversário, administradores, coordenação e lideranças recebem um aviso no sininho.</p>
+                            <div class="pf-base-bts">
+                                <label class="btn btn-pri @(_lidEnviando ? "disabled" : "")">
+                                    @if (_lidEnviando) { <span class="ia-spin pequeno"></span> <span>Enviando…</span> } else { <Icone Nome="upload" Tamanho="15" /> <span>Carregar planilha (.xlsx ou .csv)</span> }
+                                    <InputFile OnChange="CarregarLid" accept=".xlsx,.xlsm,.csv" @key="_chaveLid" disabled="@_lidEnviando" />
+                                </label>
+                                <button class="btn btn-sec" @onclick="BaixarModeloLid"><Icone Nome="download" Tamanho="15" /> Baixar modelo</button>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div class="pf-base-info">
-                    @if (_lid == null) { <p class="muted pequeno"><span class="ia-spin pequeno"></span> Carregando…</p> }
-                    else
-                    {
-                        <div class="pf-lid-eq">
-                            <span class="pf-lid-av">@IniciaisDe(Txt(_lid, "lideranca"))</span>
-                            <div><small>SUA EQUIPE</small><b>@Txt(_lid, "lideranca")</b>
-                                @if (Txt(_lid, "coordenacao") is { Length: > 0 } co) { <span class="pf-lid-co ok"><Icone Nome="check" Tamanho="12" /> coordenação @co</span> }
-                                else { <span class="pf-lid-co sem" title="O administrador liga sua equipe a uma coordenação em Equipe e acessos. Seus cadastros ficam guardados mesmo assim."><Icone Nome="alerta" Tamanho="12" /> ainda sem coordenação</span> }
-                            </div>
-                            <em>@LidPessoas().Count<small>pessoas</small></em>
-                        </div>
-                        @if (_lid["ultima"] is System.Text.Json.Nodes.JsonObject ul)
+                    <div class="pf-base-info">
+                        @if (_lid == null) { <p class="muted pequeno"><span class="ia-spin pequeno"></span> Carregando…</p> }
+                        else
                         {
-                            <div class="pf-base-ult">
-                                <small>ÚLTIMA PLANILHA</small>
-                                <b>@Quando(Txt(ul, "em"))@(Txt(ul, "arquivo") is { Length: > 0 } ar ? $" · {ar}" : "")</b>
-                                <span>@(Num(ul, "linhas")) pessoas · @(Num(ul, "novos")) novas · @(Num(ul, "atualizados")) atualizadas · @(Num(ul, "arquivados")) saíram</span>
-                                @if (Num(ul, "recusadasN") > 0) { <span class="pf-base-alerta"><Icone Nome="alerta" Tamanho="13" /> @(Num(ul, "recusadasN")) não entraram (são de outra equipe ou coordenação)</span> }
+                            <div class="pf-lid-eq">
+                                <span class="pf-lid-av">@IniciaisDe(Txt(_lid, "lideranca"))</span>
+                                <div><small>SUA EQUIPE</small><b>@Txt(_lid, "lideranca")</b>
+                                    @if (Txt(_lid, "coordenacao") is { Length: > 0 } co) { <span class="pf-lid-co ok"><Icone Nome="check" Tamanho="12" /> coordenação @co</span> }
+                                    else { <span class="pf-lid-co sem" title="O administrador liga sua equipe a uma coordenação em Equipe e acessos. Seus cadastros ficam guardados mesmo assim."><Icone Nome="alerta" Tamanho="12" /> ainda sem coordenação</span> }
+                                </div>
+                                <em>@LidPessoas().Count<small>pessoas</small></em>
                             </div>
+                            @if (_lid["ultima"] is System.Text.Json.Nodes.JsonObject ul)
+                            {
+                                <div class="pf-base-ult">
+                                    <small>ÚLTIMA PLANILHA</small>
+                                    <b>@Quando(Txt(ul, "em"))@(Txt(ul, "arquivo") is { Length: > 0 } ar ? $" · {ar}" : "")</b>
+                                    <span>@(Num(ul, "linhas")) pessoas · @(Num(ul, "novos")) novas · @(Num(ul, "atualizados")) atualizadas · @(Num(ul, "arquivados")) saíram</span>
+                                    @if (Num(ul, "recusadasN") > 0) { <span class="pf-base-alerta"><Icone Nome="alerta" Tamanho="13" /> @(Num(ul, "recusadasN")) não entraram (são de outra equipe ou coordenação)</span> }
+                                </div>
+                            }
                         }
-                    }
-                </div>
-            </div>
-            <div class="pf-card pf-colabs">
-                <div class="pf-colabs-cab">
-                    <b>Colaboradores da sua equipe</b>
-                    <span class="muted pequeno">nome, admissão e nascimento são obrigatórios</span>
-                    <span class="mola"></span>
-                    <input class="campo pf-colabs-busca" placeholder="Buscar…" @bind="_colabBusca" @bind:event="oninput" />
-                </div>
-                <div class="pf-colab nova lid rot"><span>Nome completo</span><span>Admissão</span><span>Nascimento</span><span></span></div>
-                <div class="pf-colab nova lid">
-                    <input class="campo" placeholder="Nome completo" @bind="_novoNome" @bind:event="oninput" />
-                    <input class="campo" type="date" title="Data de admissão" @bind="_novaAdm" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    <input class="campo" type="date" title="Data de nascimento" @bind="_novoNasc" min="1930-01-01" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    <button class="btn btn-pri" @onclick="AdicionarLid" disabled="@(string.IsNullOrWhiteSpace(_novoNome) || _novaAdm == null || _novoNasc == null || _lidSalvando)"><Icone Nome="mais" Tamanho="15" /> Adicionar</button>
-                </div>
-                @if (!string.IsNullOrWhiteSpace(_novoNome) && (_novaAdm == null || _novoNasc == null))
-                {
-                    <small class="pf-lid-falta"><Icone Nome="info" Tamanho="12" /> Falta @(_novaAdm == null && _novoNasc == null ? "a data de admissão e a de nascimento" : _novaAdm == null ? "a data de admissão" : "a data de nascimento").</small>
-                }
-                @if (LidPessoas().Count(x => Txt(x, "nascimento") == "") is var semNasc && semNasc > 0)
-                {
-                    <small class="pf-lid-falta"><Icone Nome="alerta" Tamanho="12" /> @semNasc pessoa(s) da equipe ainda sem data de nascimento: complete na lista abaixo.</small>
-                }
-                @foreach (var x in LidPessoas().Where(x => _colabBusca == "" || Txt(x, "nome").Contains(_colabBusca, StringComparison.CurrentCultureIgnoreCase)))
-                {
-                    var xx = x; var id = Txt(x, "id");
-                    <div class="pf-colab lid" @key="id">
-                        <span class="pf-colab-nome"><b>@Txt(x, "nome")</b><small>@(Txt(x, "fonte") == "lideranca" ? "cadastrado por você" : "veio da planilha da coordenação")</small></span>
-                        <input class="campo" type="date" title="Data de admissão" value="@Txt(x, "admissao")" @onchange="e => MudarAdmLid(xx, e)" />
-                        <input class="campo @(Txt(x, "nascimento") == "" ? "falta" : "")" type="date" title="Data de nascimento" value="@Txt(x, "nascimento")" min="1930-01-01" max="@DateTime.Today.ToString("yyyy-MM-dd")" @onchange="e => MudarNascLid(xx, e)" />
-                        <button class="btn btn-sec btn-peq" title="Tirar da sua equipe" @onclick="() => TirarLid(xx)"><Icone Nome="sair" Tamanho="14" /> Tirar</button>
                     </div>
-                }
-                @if (_lid != null && LidPessoas().Count == 0) { <p class="muted pequeno" style="padding:8px 4px">Ninguém na sua equipe ainda. Carregue a planilha ou adicione acima.</p> }
-            </div>
+                </div>
+                <div class="pf-card pf-colabs">
+                    <div class="pf-colabs-cab">
+                        <b>Colaboradores da sua equipe</b>
+                        <span class="muted pequeno">nome, admissão e nascimento são obrigatórios</span>
+                        <span class="mola"></span>
+                        <input class="campo pf-colabs-busca" placeholder="Buscar…" @bind="_colabBusca" @bind:event="oninput" />
+                    </div>
+                    <div class="pf-colab nova lid rot"><span>Nome completo</span><span>Admissão</span><span>Nascimento</span><span></span></div>
+                    <div class="pf-colab nova lid">
+                        <input class="campo" placeholder="Nome completo" @bind="_novoNome" @bind:event="oninput" />
+                        <input class="campo" type="date" title="Data de admissão" @bind="_novaAdm" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        <input class="campo" type="date" title="Data de nascimento" @bind="_novoNasc" min="1930-01-01" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        <button class="btn btn-pri" @onclick="AdicionarLid" disabled="@(string.IsNullOrWhiteSpace(_novoNome) || _novaAdm == null || _novoNasc == null || _lidSalvando)"><Icone Nome="mais" Tamanho="15" /> Adicionar</button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_novoNome) && (_novaAdm == null || _novoNasc == null))
+                    {
+                        <small class="pf-lid-falta"><Icone Nome="info" Tamanho="12" /> Falta @(_novaAdm == null && _novoNasc == null ? "a data de admissão e a de nascimento" : _novaAdm == null ? "a data de admissão" : "a data de nascimento").</small>
+                    }
+                    @if (LidPessoas().Count(x => Txt(x, "nascimento") == "") is var semNasc && semNasc > 0)
+                    {
+                        <small class="pf-lid-falta"><Icone Nome="alerta" Tamanho="12" /> @semNasc pessoa(s) da equipe ainda sem data de nascimento: complete na lista abaixo.</small>
+                    }
+                    @foreach (var x in LidPessoas().Where(x => _colabBusca == "" || Txt(x, "nome").Contains(_colabBusca, StringComparison.CurrentCultureIgnoreCase)))
+                    {
+                        var xx = x; var id = Txt(x, "id");
+                        <div class="pf-colab lid" @key="id">
+                            <span class="pf-colab-nome"><b>@Txt(x, "nome")</b><small>@(Txt(x, "fonte") == "lideranca" ? "cadastrado por você" : "veio da planilha da coordenação")</small></span>
+                            <input class="campo" type="date" title="Data de admissão" value="@Txt(x, "admissao")" @onchange="e => MudarAdmLid(xx, e)" />
+                            <input class="campo @(Txt(x, "nascimento") == "" ? "falta" : "")" type="date" title="Data de nascimento" value="@Txt(x, "nascimento")" min="1930-01-01" max="@DateTime.Today.ToString("yyyy-MM-dd")" @onchange="e => MudarNascLid(xx, e)" />
+                            <button class="btn btn-sec btn-peq" title="Tirar da sua equipe" @onclick="() => TirarLid(xx)"><Icone Nome="sair" Tamanho="14" /> Tirar</button>
+                        </div>
+                    }
+                    @if (_lid != null && LidPessoas().Count == 0) { <p class="muted pequeno" style="padding:8px 4px">Ninguém na sua equipe ainda. Carregue a planilha ou adicione acima.</p> }
+                </div>
+            }
         }
 
         @if (p.Admin)
         {
-            <button class="pf-sec pf-sec-dobra" @onclick="DobrarTema" aria-expanded="@(!_temaFechado)" title="@(_temaFechado ? "Mostrar os temas" : "Encolher")">
-                <b>Tema da plataforma</b><span>@(_temaFechado ? $"em uso: {TemaAtualNome()}" : "layout comemorativo · vale para todo mundo, inclusive na tela de entrada")</span>
-                <i class="pf-dobra @(_temaFechado ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i>
-            </button>
-            @if (!_temaFechado)
+            <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("tema")' aria-expanded="@(!Fechada("tema"))" title="@(Fechada("tema") ? "Mostrar" : "Encolher")"><b>Tema da plataforma</b><span>@(Fechada("tema") ? $"em uso: {TemaAtualNome()}" : "layout comemorativo · vale para todo mundo, inclusive na tela de entrada")</span><i class="pf-dobra @(Fechada("tema") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button></div>
+            @if (!Fechada("tema"))
             {
     <div class="pf-card tm-card">
                     <div class="tm-opcoes">
@@ -304,86 +316,88 @@
                 </div>
             }
 
-            <div class="pf-sec"><b>Equipe e acessos</b><span>aprovar cadastros, definir papéis e equipes</span>
-                <button class="btn btn-sec pf-rec" @onclick="CarregarUsuarios"><Icone Nome="atualizar" Tamanho="14" /> Atualizar</button></div>
-            @if (_usuarios == null) { <p class="muted"><span class="ia-spin pequeno"></span> Carregando…</p> }
-            else
+            <div class="pf-sec pf-sec-dobra"><button class="pf-sec-tit" @onclick='() => Dobrar("acessos")' aria-expanded="@(!Fechada("acessos"))" title="@(Fechada("acessos") ? "Mostrar" : "Encolher")"><b>Equipe e acessos</b><span>aprovar cadastros, definir papéis e equipes</span><i class="pf-dobra @(Fechada("acessos") ? "" : "aberto")"><Icone Nome="baixo" Tamanho="16" /></i></button><button class="btn btn-sec pf-rec" @onclick="CarregarUsuarios"><Icone Nome="atualizar" Tamanho="14" /> Atualizar</button></div>
+            @if (!Fechada("acessos"))
             {
-                @if (_equipes?.Where(g => g.CoordenadorId == 0).ToList() is { Count: > 0 } soltas)
+                @if (_usuarios == null) { <p class="muted"><span class="ia-spin pequeno"></span> Carregando…</p> }
+                else
                 {
-                    <div class="pf-eq-soltas"><Icone Nome="alerta" Tamanho="15" />
-                        <span><b>@soltas.Count equipe(s) sem coordenação</b> (só o administrador vê): @string.Join(", ", soltas.Select(g => $"{(g.Lideranca == "" ? "sem liderança" : g.Lideranca)} ({g.Pessoas})")). Atrele cada uma a um coordenador em “+ equipe”.</span></div>
-                }
-                <div class="pf-card pf-equipe">
-                    <div class="pf-eq-cab"><span>Pessoa</span><span>Papel</span><span>Equipes</span><span>Situação</span><span></span></div>
-                    @foreach (var u in _usuarios)
+                    @if (_equipes?.Where(g => g.CoordenadorId == 0).ToList() is { Count: > 0 } soltas)
                     {
-                        var eu = u.Id == p.Id;
-                        <div class="pf-eq-lin @u.Status">
-                            <div><b>@u.Nome @u.Sobrenome</b><small>@("@" + u.Usuario)@(u.Ultimo_acesso is { Length: > 9 } ua ? " · último acesso " + Dia(ua) : " · nunca entrou")</small></div>
-                            <select class="campo" value="@u.Papel" disabled="@eu" @onchange="e => MudarPapel(u, e.Value?.ToString())">
-                                <option value="usuario">Usuário</option><option value="lideranca">Liderança</option>
-                                <option value="coordenador">Coordenador</option><option value="admin">Administrador</option>
-                            </select>
-                            <div class="pf-eqs">
-                                @if (u.Papel == "coordenador")
-                                {
-                                    @foreach (var g in (_equipes ?? new()).Where(g => g.CoordenadorId == u.Id))
-                                    {
-                                        var gg = g;
-                                        bool aberto = _eqMenu == (u.Id, g.Lideranca);
-                                        <span class="pf-eq-chip @(aberto ? "on" : "")">
-                                            <button class="pf-eq-chip-bt" @onclick="() => _eqMenu = aberto ? null : (u.Id, gg.Lideranca)" title="Mover ou tirar esta equipe"><b>@(g.Lideranca == "" ? "sem liderança" : g.Lideranca)</b> · @g.Pessoas</button>
-                                            @if (aberto)
-                                            {
-                                                <span class="pf-eq-menu">
-                                                    <small>Equipe @(g.Lideranca) · @g.Pessoas pessoa(s)</small>
-                                                    <select class="campo" value="0" @onchange="e => MoverEquipe(gg, u, e.Value?.ToString())">
-                                                        <option value="0">Mover para…</option>
-                                                        @foreach (var c in _usuarios!.Where(x => x.Papel == "coordenador" && x.Id != u.Id)) { <option value="@c.Id">@c.Nome @c.Sobrenome</option> }
-                                                    </select>
-                                                    <button class="btn btn-sec btn-peq" @onclick="() => TirarEquipe(gg, u)">Tirar da coordenação</button>
-                                                </span>
-                                            }
-                                        </span>
-                                    }
-                                    <select class="campo pf-eq-add" value="" @onchange="e => AdicionarEquipe(u, e.Value?.ToString())" title="Trazer uma equipe para esta coordenação">
-                                        <option value="">+ equipe</option>
-                                        @if (_lideresSem.Count > 0)
-                                        {
-                                            <optgroup label="Lideranças com conta, ainda sem equipe">
-                                                @foreach (var n in _lideresSem) { <option value="@("L:" + n)">@n (nova equipe)</option> }
-                                            </optgroup>
-                                        }
-                                        <optgroup label="Equipes que já existem">
-                                            @foreach (var (g, i) in (_equipes ?? new()).Select((g, i) => (g, i)).Where(t => t.g.CoordenadorId != u.Id))
-                                            {
-                                                <option value="@i">@(g.Lideranca == "" ? "sem liderança" : g.Lideranca) · @g.Pessoas@(g.CoordenadorId == 0 ? " (sem coordenação)" : $" (hoje: {NomeCoord(g.CoordenadorId)})")</option>
-                                            }
-                                        </optgroup>
-                                    </select>
-                                }
-                                else if (u.Papel == "lideranca")
-                                {
-                                    var minhas = (_equipes ?? new()).Where(g => Norm(g.Lideranca) == Norm($"{u.Nome} {u.Sobrenome}")).ToList();
-                                    @if (minhas.Count == 0) { <small class="pf-eq-info">Nenhuma equipe com o nome dela na base</small> }
-                                    @foreach (var g in minhas) { <small class="pf-eq-info">Equipe de @g.Pessoas pessoa(s) · @(g.CoordenadorId == 0 ? "sem coordenação" : $"coordenação de {NomeCoord(g.CoordenadorId)}")</small> }
-                                }
-                                else { <small class="pf-eq-info">—</small> }
-                            </div>
-                            <span class="pf-st @u.Status">@(u.Status switch { "ativo" => "Ativo", "pendente" => "Aguardando aprovação", _ => "Bloqueado" })</span>
-                            <div class="pf-eq-ac">
-                                @if (u.Status == "pendente") { <button class="btn btn-pri rx-mini" @onclick="() => Status(u, Ativo)">Aprovar</button> }
-                                else if (u.Status == "ativo" && !eu) { <button class="btn btn-sec rx-mini" @onclick="() => Status(u, Bloqueado)">Bloquear</button> }
-                                else if (u.Status == "bloqueado") { <button class="btn btn-sec rx-mini" @onclick="() => Status(u, Ativo)">Desbloquear</button> }
-                                @if (u.Status == "ativo" && !eu) { <button class="btn btn-sec rx-mini" title="Ver o QSmart pelos olhos dessa pessoa (só visualização)" @onclick="() => VerComo(u)"><Icone Nome="olho" Tamanho="15" /></button> }
-                                <button class="btn btn-sec rx-mini" title="Gera um código de recuperação novo para a pessoa trocar a senha" @onclick="() => NovoCodigo(u)">Novo código</button>
-                                @if (!eu) { <button class="btn btn-sec rx-mini" title="Excluir a conta" @onclick="() => Excluir(u)"><Icone Nome="lixo" Tamanho="14" /></button> }
-                            </div>
-                        </div>
+                        <div class="pf-eq-soltas"><Icone Nome="alerta" Tamanho="15" />
+                            <span><b>@soltas.Count equipe(s) sem coordenação</b> (só o administrador vê): @string.Join(", ", soltas.Select(g => $"{(g.Lideranca == "" ? "sem liderança" : g.Lideranca)} ({g.Pessoas})")). Atrele cada uma a um coordenador em “+ equipe”.</span></div>
                     }
-                </div>
-                <p class="muted pequeno">Só <b>coordenador</b> e <b>administrador</b> entram na seção Coordenação (Férias, Day off, Pontos de ação e One a One). A <b>liderança</b> usa o resto do QSmart, pede day off e cadastra a própria equipe em Perfil › Minha equipe. O <b>usuário</b> vê só Inspeção, Conformidade, Extensão e Ferramentas. Ligue cada liderança à coordenação dela na coluna Equipes: o coordenador vê no One a One as pessoas dessas lideranças e, nas Férias, o painel geral, marcando só as suas.</p>
+                    <div class="pf-card pf-equipe">
+                        <div class="pf-eq-cab"><span>Pessoa</span><span>Papel</span><span>Equipes</span><span>Situação</span><span></span></div>
+                        @foreach (var u in _usuarios)
+                        {
+                            var eu = u.Id == p.Id;
+                            <div class="pf-eq-lin @u.Status">
+                                <div><b>@u.Nome @u.Sobrenome</b><small>@("@" + u.Usuario)@(u.Ultimo_acesso is { Length: > 9 } ua ? " · último acesso " + Dia(ua) : " · nunca entrou")</small></div>
+                                <select class="campo" value="@u.Papel" disabled="@eu" @onchange="e => MudarPapel(u, e.Value?.ToString())">
+                                    <option value="usuario">Usuário</option><option value="lideranca">Liderança</option>
+                                    <option value="coordenador">Coordenador</option><option value="admin">Administrador</option>
+                                </select>
+                                <div class="pf-eqs">
+                                    @if (u.Papel == "coordenador")
+                                    {
+                                        @foreach (var g in (_equipes ?? new()).Where(g => g.CoordenadorId == u.Id))
+                                        {
+                                            var gg = g;
+                                            bool aberto = _eqMenu == (u.Id, g.Lideranca);
+                                            <span class="pf-eq-chip @(aberto ? "on" : "")">
+                                                <button class="pf-eq-chip-bt" @onclick="() => _eqMenu = aberto ? null : (u.Id, gg.Lideranca)" title="Mover ou tirar esta equipe"><b>@(g.Lideranca == "" ? "sem liderança" : g.Lideranca)</b> · @g.Pessoas</button>
+                                                @if (aberto)
+                                                {
+                                                    <span class="pf-eq-menu">
+                                                        <small>Equipe @(g.Lideranca) · @g.Pessoas pessoa(s)</small>
+                                                        <select class="campo" value="0" @onchange="e => MoverEquipe(gg, u, e.Value?.ToString())">
+                                                            <option value="0">Mover para…</option>
+                                                            @foreach (var c in _usuarios!.Where(x => x.Papel == "coordenador" && x.Id != u.Id)) { <option value="@c.Id">@c.Nome @c.Sobrenome</option> }
+                                                        </select>
+                                                        <button class="btn btn-sec btn-peq" @onclick="() => TirarEquipe(gg, u)">Tirar da coordenação</button>
+                                                    </span>
+                                                }
+                                            </span>
+                                        }
+                                        <select class="campo pf-eq-add" value="" @onchange="e => AdicionarEquipe(u, e.Value?.ToString())" title="Trazer uma equipe para esta coordenação">
+                                            <option value="">+ equipe</option>
+                                            @if (_lideresSem.Count > 0)
+                                            {
+                                                <optgroup label="Lideranças com conta, ainda sem equipe">
+                                                    @foreach (var n in _lideresSem) { <option value="@("L:" + n)">@n (nova equipe)</option> }
+                                                </optgroup>
+                                            }
+                                            <optgroup label="Equipes que já existem">
+                                                @foreach (var (g, i) in (_equipes ?? new()).Select((g, i) => (g, i)).Where(t => t.g.CoordenadorId != u.Id))
+                                                {
+                                                    <option value="@i">@(g.Lideranca == "" ? "sem liderança" : g.Lideranca) · @g.Pessoas@(g.CoordenadorId == 0 ? " (sem coordenação)" : $" (hoje: {NomeCoord(g.CoordenadorId)})")</option>
+                                                }
+                                            </optgroup>
+                                        </select>
+                                    }
+                                    else if (u.Papel == "lideranca")
+                                    {
+                                        var minhas = (_equipes ?? new()).Where(g => Norm(g.Lideranca) == Norm($"{u.Nome} {u.Sobrenome}")).ToList();
+                                        @if (minhas.Count == 0) { <small class="pf-eq-info">Nenhuma equipe com o nome dela na base</small> }
+                                        @foreach (var g in minhas) { <small class="pf-eq-info">Equipe de @g.Pessoas pessoa(s) · @(g.CoordenadorId == 0 ? "sem coordenação" : $"coordenação de {NomeCoord(g.CoordenadorId)}")</small> }
+                                    }
+                                    else { <small class="pf-eq-info">—</small> }
+                                </div>
+                                <span class="pf-st @u.Status">@(u.Status switch { "ativo" => "Ativo", "pendente" => "Aguardando aprovação", _ => "Bloqueado" })</span>
+                                <div class="pf-eq-ac">
+                                    @if (u.Status == "pendente") { <button class="btn btn-pri rx-mini" @onclick="() => Status(u, Ativo)">Aprovar</button> }
+                                    else if (u.Status == "ativo" && !eu) { <button class="btn btn-sec rx-mini" @onclick="() => Status(u, Bloqueado)">Bloquear</button> }
+                                    else if (u.Status == "bloqueado") { <button class="btn btn-sec rx-mini" @onclick="() => Status(u, Ativo)">Desbloquear</button> }
+                                    @if (u.Status == "ativo" && !eu) { <button class="btn btn-sec rx-mini" title="Ver o QSmart pelos olhos dessa pessoa (só visualização)" @onclick="() => VerComo(u)"><Icone Nome="olho" Tamanho="15" /></button> }
+                                    <button class="btn btn-sec rx-mini" title="Gera um código de recuperação novo para a pessoa trocar a senha" @onclick="() => NovoCodigo(u)">Novo código</button>
+                                    @if (!eu) { <button class="btn btn-sec rx-mini" title="Excluir a conta" @onclick="() => Excluir(u)"><Icone Nome="lixo" Tamanho="14" /></button> }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <p class="muted pequeno">Só <b>coordenador</b> e <b>administrador</b> entram na seção Coordenação (Férias, Day off, Pontos de ação e One a One). A <b>liderança</b> usa o resto do QSmart, pede day off e cadastra a própria equipe em Perfil › Minha equipe. O <b>usuário</b> vê só Inspeção, Conformidade, Extensão e Ferramentas. Ligue cada liderança à coordenação dela na coluna Equipes: o coordenador vê no One a One as pessoas dessas lideranças e, nas Férias, o painel geral, marcando só as suas.</p>
+                }
             }
         }
     </div>
@@ -520,11 +534,13 @@
 
     static readonly string[] Ferramentas = Abas.Todas.Concat(Abas.Internas).Where(a => !a.Externo).Select(a => a.Chave).ToArray();
 
-    bool _temaFechado;
-    async Task DobrarTema()
+    // seções do Perfil que a pessoa encolheu (lembradas neste navegador)
+    HashSet<string> _fechadas = new();
+    bool Fechada(string k) => _fechadas.Contains(k);
+    async Task Dobrar(string k)
     {
-        _temaFechado = !_temaFechado;
-        try { await E.Nav.LsSet("qsmart.perfil.tema.fechado", _temaFechado ? "1" : "0"); } catch { }
+        if (!_fechadas.Remove(k)) _fechadas.Add(k);
+        try { await E.Nav.LsSet("qsmart.perfil.fechadas", string.Join(",", _fechadas)); } catch { }
     }
     string TemaAtualNome()
     {
@@ -536,7 +552,13 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try { _temaFechado = await E.Nav.LsGet("qsmart.perfil.tema.fechado") == "1"; } catch { }
+        try
+        {
+            var f = await E.Nav.LsGet("qsmart.perfil.fechadas");
+            _fechadas = new HashSet<string>((f ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+            if (await E.Nav.LsGet("qsmart.perfil.tema.fechado") == "1") _fechadas.Add("tema");
+        }
+        catch { }
         E.Conta.Mudou += Atualizar;
         await E.Conta.CarregarEu();
         if (E.Conta.Perfil?.Coordenacao == true) await LerBase();
