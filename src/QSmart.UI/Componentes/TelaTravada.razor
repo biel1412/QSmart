@@ -1,0 +1,54 @@
+@inject Estado E
+@implements IDisposable
+
+<div class="tt-fundo" role="dialog" aria-modal="true" aria-label="Tela bloqueada">
+    <div class="tt-card">
+        <div class="tt-av">
+            @if (!string.IsNullOrEmpty(E.Conta.Perfil?.Foto)) { <img src="@E.Conta.Perfil!.Foto" alt="" /> }
+            else { <span>@Iniciais()</span> }
+            <i><Icone Nome="cadeado" Tamanho="14" /></i>
+        </div>
+        <h2>Tela bloqueada</h2>
+        <p>Por segurança, o QSmart travou depois de @Conta.InativoMin minutos sem uso. Digite @(E.Conta.Visao ? "a sua senha de administrador" : "sua senha") para continuar de onde parou.</p>
+        <div class="tt-quem">@(E.Conta.Visao ? E.Conta.NomeAdmin : E.Conta.Perfil?.NomeCompleto)</div>
+        <form @onsubmit="Destravar" @onsubmit:preventDefault="true">
+            <input id="tt-senha" class="campo" type="password" autocomplete="current-password" placeholder="Senha" @bind="_senha" @bind:event="oninput" disabled="@_enviando" />
+            @if (_erro != "") { <div class="tt-erro">@_erro</div> }
+            <button class="btn btn-pri" type="submit" disabled="@(_enviando || string.IsNullOrWhiteSpace(_senha))">@(_enviando ? "Conferindo…" : "Desbloquear")</button>
+        </form>
+        <button class="tt-sair" @onclick="Sair">Não é você? Sair da conta</button>
+    </div>
+</div>
+
+@code {
+    string _senha = "", _erro = "";
+    bool _enviando;
+
+    protected override async Task OnAfterRenderAsync(bool primeiro)
+    {
+        if (primeiro) { try { await E.Nav.Focar("tt-senha"); } catch { } }
+    }
+
+    string Iniciais()
+    {
+        var p = (E.Conta.Perfil?.NomeCompleto ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return string.Concat(p.Take(2).Select(x => char.ToUpperInvariant(x[0])));
+    }
+
+    async Task Destravar()
+    {
+        if (_enviando || string.IsNullOrWhiteSpace(_senha)) return;
+        _enviando = true; _erro = "";
+        try
+        {
+            var erro = await E.Conta.Destravar(_senha);
+            _senha = "";
+            if (erro != null) _erro = erro;
+        }
+        finally { _enviando = false; }
+    }
+
+    async Task Sair() => await E.Conta.Sair();
+
+    public void Dispose() { _senha = ""; }
+}

@@ -64,6 +64,10 @@ public sealed class Conta
     public Dictionary<string, int> Uso { get; private set; } = new();
     public List<DateOnly> Dias { get; private set; } = new();
     public event Action? Mudou;
+    /// <summary>A tela está bloqueada por inatividade: só a senha libera.</summary>
+    public bool Travada { get; private set; }
+    /// <summary>Minutos sem uso até a tela travar (o servidor usa o mesmo tempo).</summary>
+    public const int InativoMin = 25;
 
     // ---------------- chamadas ----------------
 
@@ -108,6 +112,9 @@ public sealed class Conta
         // no "ver como" nada é gravado: nem chega a ir para o servidor
         if (Visao && metodo != "GET" && rota is not ("sair" or "mr/perguntar"))
             return new RespostaApi(false, 403, null, "Modo visualização: você está vendo a conta de outra pessoa, nada é salvo.");
+        // tela travada: nada vai ao servidor até destravar (para também os avisos automáticos)
+        if (Travada && rota is not ("conta/destravar" or "sair"))
+            return new RespostaApi(false, 423, null, "A tela está bloqueada. Digite sua senha para continuar.");
         var cab = new Dictionary<string, string> { ["Content-Type"] = "application/json" };
         if (Token != null) cab["Authorization"] = "Bearer " + Token;
         var r = await _e.Nav.Req(Base + rota, metodo, cab, corpo?.ToJsonString());
@@ -115,6 +122,10 @@ public sealed class Conta
         try { if (!string.IsNullOrWhiteSpace(r.Texto)) j = JsonNode.Parse(r.Texto); } catch { }
         var erro = r.Status == 0 ? "Não consegui falar com o servidor do QSmart. Confira a internet e tente de novo."
             : j?["erro"]?.GetValue<string>() ?? (r.Status >= 400 ? $"Erro {r.Status} no servidor." : "");
+        if (r.Status == 423 && j?["motivo"]?.GetValue<string>() == "travada" && Token != null && !Travada)
+        {
+            Travada = true; Mudou?.Invoke(); _e.Notificar();
+        }
         if (r.Status == 401 && j?["motivo"]?.GetValue<string>() == "sessao" && Token != null)
         {
             // a visualização expirou: volta para a conta do administrador
@@ -141,7 +152,7 @@ public sealed class Conta
         return o;
     }
 
-    void Limpar() { Token = null; Perfil = null; Uso = new(); Dias = new(); _e.OneBase = null; _e.OneErro = null; _e.FeDados = null; _e.FeErro = null; _e.Sino.Limpar(); _e.Chat.Limpar(); Mudou?.Invoke(); _e.Notificar(); }
+    void Limpar() { Travada = false; Token = null; Perfil = null; Uso = new(); Dias = new(); _e.OneBase = null; _e.OneErro = null; _e.FeDados = null; _e.FeErro = null; _e.Sino.Limpar(); _e.Chat.Limpar(); Mudou?.Invoke(); _e.Notificar(); }
 
     // ---------------- lembrar usuário (cifrado no navegador) ----------------
 
@@ -172,7 +183,7 @@ public sealed class Conta
 
     public async Task<RespostaApi> Entrar(string usuario, string senha)
     {
-        var r = await Chamar("POST", "entrar", new JsonObject { ["usuario"] = usuario, ["senha"] = senha });
+        var r = await Chamar("POST", "entrar", new JsonObject { ["usuario"] = usuario, ["senha"] = senha, ["disp"] = await Dispositivo() });
         if (r.Ok && r.Json != null)
         {
             Token = r.Json["token"]?.GetValue<string>();
@@ -182,6 +193,70 @@ public sealed class Conta
             Mudou?.Invoke(); _e.Notificar();
         }
         return r;
+    }
+
+    /// <summary>Código aleatório guardado neste navegador: o servidor reconhece um navegador novo e avisa a pessoa.</summary>
+    async Task<string> Dispositivo()
+    {
+        try
+        {
+            var d = await _e.Nav.LsGet("qsmart.disp");
+            if (string.IsNullOrEmpty(d) || d.Length < 16)
+            {
+                d = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+                await _e.Nav.LsSet("qsmart.disp", d);
+            }
+            return d;
+        }
+        catch { return ""; }
+    }
+
+    // ---------------- trava de tela, sessões ativas e registro ----------------
+
+    public async Task Travar()
+    {
+        if (!Logado || Travada) return;
+        try { await Chamar("POST", "conta/travar"); } catch { }
+        Travada = true; Mudou?.Invoke(); _e.Notificar();
+    }
+
+    public async Task<string?> Destravar(string senha)
+    {
+        var r = await Chamar("POST", "conta/destravar", new JsonObject { ["senha"] = senha });
+        if (r.Ok) { Travada = false; Mudou?.Invoke(); _e.Notificar(); return null; }
+        if (r.Status == 401 && r.Json?["motivo"]?.GetValue<string>() == "sessao") { Travada = false; return r.Erro; }
+        return r.Erro;
+    }
+
+    public sealed record SessaoAtiva(int Id, string Aparelho, string Local, string Criada, string Ultimo, bool Atual, bool Travada);
+
+    public async Task<List<SessaoAtiva>?> Sessoes()
+    {
+        var r = await Chamar("GET", "conta/sessoes");
+        if (!r.Ok || r.Json?["sessoes"] is not JsonArray a) return null;
+        return a.Select(x => new SessaoAtiva(I(x, "id"), S(x, "aparelho"), S(x, "local"), S(x, "criada"), S(x, "ultimo"),
+            x?["atual"]?.GetValue<bool>() == true, x?["travada"]?.GetValue<bool>() == true)).ToList();
+    }
+
+    public async Task<RespostaApi> EncerrarSessao(int id) => await Chamar("POST", "conta/sessoes/sair", new JsonObject { ["id"] = id });
+    public async Task<RespostaApi> EncerrarOutras() => await Chamar("POST", "conta/sessoes/sair", new JsonObject { ["outras"] = true });
+
+    /// <summary>Registra no histórico de auditoria uma exportação (PDF, Excel, imagem…).</summary>
+    public async Task RegistrarExportacao(string arquivo)
+    {
+        if (!Logado || Visao || Travada) return;
+        try { await Chamar("POST", "conta/registrar", new JsonObject { ["acao"] = "exportacao", ["detalhe"] = arquivo }); } catch { }
+    }
+
+    public sealed record ItemAuditoria(int Id, DateTime Em, string Acao, string Usuario, string Nome, string Alvo, string Detalhe, string Ip, string Local, string Aparelho);
+
+    public async Task<(List<ItemAuditoria>? itens, string? erro)> Auditoria(int dias)
+    {
+        var r = await Chamar("GET", $"admin/auditoria?dias={dias}");
+        if (!r.Ok || r.Json?["itens"] is not JsonArray a) return (null, r.Erro);
+        return (a.Select(x => new ItemAuditoria(I(x, "id"),
+            DateTime.TryParse(S(x, "em"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d.ToLocalTime() : DateTime.MinValue,
+            S(x, "acao"), S(x, "usuario"), S(x, "nome"), S(x, "alvo"), S(x, "detalhe"), S(x, "ip"), S(x, "local"), S(x, "aparelho"))).ToList(), null);
     }
 
     public async Task<RespostaApi> Recuperar(string usuario, string codigo, string nova)

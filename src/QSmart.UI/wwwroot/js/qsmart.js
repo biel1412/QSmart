@@ -301,6 +301,11 @@
     catch (e) { return { status: 0, texto: String(e) }; }
     finally { clearTimeout(t); }
   };
+  // atividade do usuário nesta aba (para a trava por inatividade)
+  let ultimaAtividade = Date.now();
+  ["pointerdown", "keydown", "wheel", "touchstart", "mousemove", "scroll"].forEach(ev =>
+    window.addEventListener(ev, () => { ultimaAtividade = Date.now(); }, { passive: true, capture: true }));
+  const inativo = () => Date.now() - ultimaAtividade;
   // insere um texto (ex.: emoji) na posição do cursor de um campo e devolve o valor novo
   const inserirNoCursor = (el, txt) => {
     if (!el) return txt;
@@ -1292,6 +1297,6 @@
     try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); usado = e.usage || 0; cota = e.quota || 0; } } catch { }
     return { local, usado, cota };
   };
-  window.qsmart = { festa, inserirNoCursor, limparCampo: el => { if (el) el.value = ""; },
+  window.qsmart = { festa, inativo, inserirNoCursor, limparCampo: el => { if (el) el.value = ""; },
     travarEnter: el => { if (el && !el._travaEnter) { el._travaEnter = true; el.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(); }); } }, armazenamento, downloads, chatFim, kv, cofre, rolar, ia, get, getH, req, reduzirImagem, imagem, nota, doc, grade, tela, lsGet, lsSet, lsDel, colarImagens, clicar, trocarUrl, pasta, baixar, abrir, copiar, abrirUrl, pdfPaginas, pdfJuntar, pdfLinhas, tema, aoOcultar, focar, rolarLinha, pronto };
 })();

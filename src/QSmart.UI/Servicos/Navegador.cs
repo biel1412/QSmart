@@ -32,7 +32,15 @@ public sealed class Navegador
     public ValueTask<string[]> PastaListar(string papel, string sub) => _js.InvokeAsync<string[]>("qsmart.pasta.listar", papel, sub);
     public ValueTask PastaApagar(string papel, string caminho) => _js.InvokeVoidAsync("qsmart.pasta.apagar", papel, caminho);
 
-    public ValueTask Baixar(string nome, byte[] bytes, string mime) => _js.InvokeVoidAsync("qsmart.baixar", nome, bytes, mime);
+    /// <summary>Um arquivo foi baixado (para o registro de auditoria).</summary>
+    public event Action<string>? Baixou;
+    public async ValueTask Baixar(string nome, byte[] bytes, string mime)
+    {
+        await _js.InvokeVoidAsync("qsmart.baixar", nome, bytes, mime);
+        try { Baixou?.Invoke(nome); } catch { }
+    }
+    /// <summary>Milissegundos desde o último clique, tecla, rolagem ou toque nesta aba.</summary>
+    public ValueTask<double> Inativo() => _js.InvokeAsync<double>("qsmart.inativo");
     public ValueTask Abrir(byte[] bytes, string mime) => _js.InvokeVoidAsync("qsmart.abrir", bytes, mime);
     public ValueTask<bool> Copiar(string texto) => _js.InvokeAsync<bool>("qsmart.copiar", texto);
     public ValueTask AbrirUrl(string url) => _js.InvokeVoidAsync("qsmart.abrirUrl", url);

@@ -89,6 +89,31 @@
             </div>
         </div>
 
+        <div class="pf-sec" id="sessoes"><b>Aparelhos conectados</b><span>onde a sua conta está aberta agora · saia dos que você não reconhece</span></div>
+        <div class="pf-card sx-card">
+            @if (_sessoes == null) { <p class="muted">Carregando…</p> }
+            else
+            {
+                @foreach (var x in _sessoes)
+                {
+                    var xx = x;
+                    <div class="sx-linha @(x.Atual ? "atual" : "")">
+                        <span class="sx-ic"><Icone Nome="@(x.Aparelho.Contains("Android") || x.Aparelho.Contains("iPhone") ? "celular" : "computador")" Tamanho="18" /></span>
+                        <div class="sx-txt">
+                            <b>@x.Aparelho @if (x.Atual) { <em>este aparelho</em> } @if (x.Travada) { <em class="trav">tela travada</em> }</b>
+                            <small>@(x.Local != "" ? x.Local + " · " : "")entrou @QuandoSess(x.Criada) · último uso @QuandoSess(x.Ultimo)</small>
+                        </div>
+                        @if (!x.Atual) { <button class="btn btn-sec btn-peq" @onclick="() => SairSessao(xx.Id)"><Icone Nome="sair" Tamanho="14" /> Sair</button> }
+                    </div>
+                }
+                <div class="sx-rodape">
+                    <small class="muted">A tela trava sozinha depois de @QSmart.UI.Servicos.Conta.InativoMin minutos sem uso. Ao entrar por um navegador novo, você recebe um aviso no sininho.</small>
+                    @if (_sessoes.Count(x => !x.Atual) > 0) { <button class="btn btn-sec btn-peq sx-todos" @onclick="SairOutras">Sair de todos os outros</button> }
+                </div>
+                @if (_msgSess != "") { <p class="muted pequeno">@_msgSess</p> }
+            }
+        </div>
+
         @if (p.Coordenacao)
         {
             <div class="pf-sec"><b>Base de colaboradores</b><span>cadastrada pelas lideranças · alimenta o One a One e as Férias</span></div>
@@ -496,6 +521,33 @@
         if (E.Conta.Perfil?.Coordenacao == true) await LerBase();
         if (E.Conta.Perfil?.Admin == true) await CarregarUsuarios();
         if (E.Conta.Perfil?.Papel == "lideranca") await LerLid();
+        await CarregarSessoes();
+    }
+
+    List<QSmart.UI.Servicos.Conta.SessaoAtiva>? _sessoes;
+    string _msgSess = "";
+    async Task CarregarSessoes() { _sessoes = await E.Conta.Sessoes() ?? new(); }
+    async Task SairSessao(int id)
+    {
+        var r = await E.Conta.EncerrarSessao(id);
+        _msgSess = r.Ok ? "Pronto: aquele aparelho saiu da sua conta." : r.Erro;
+        await CarregarSessoes();
+    }
+    async Task SairOutras()
+    {
+        var r = await E.Conta.EncerrarOutras();
+        _msgSess = r.Ok ? "Pronto: você saiu de todos os outros aparelhos." : r.Erro;
+        await CarregarSessoes();
+    }
+    static string QuandoSess(string iso)
+    {
+        if (!DateTime.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d)) return "—";
+        var l = d.ToLocalTime(); var dif = DateTime.Now - l;
+        if (dif.TotalMinutes < 2) return "agora";
+        if (dif.TotalMinutes < 60) return $"há {(int)dif.TotalMinutes} min";
+        if (l.Date == DateTime.Today) return $"hoje às {l:HH:mm}";
+        if (l.Date == DateTime.Today.AddDays(-1)) return $"ontem às {l:HH:mm}";
+        return l.ToString("dd/MM 'às' HH:mm");
     }
 
     // ---------------- liderança: a própria equipe ----------------

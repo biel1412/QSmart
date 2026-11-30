@@ -105,6 +105,12 @@ else
                         @if (nv is QSmart.Core.Admin.NivelUso.Critico or QSmart.Core.Admin.NivelUso.Atencao) { <em class="td-alerta @(nv == QSmart.Core.Admin.NivelUso.Critico ? "crit" : "")">!</em> }
                     </a>
                 }
+                @if (pf.Papel == "admin" && !E.Conta.Visao)
+                {
+                    <a class="td-bt @(NaRota("auditoria") ? "on" : "")" href="auditoria" @onclick="FecharMovel" title="Registro de auditoria">
+                        <Icone Nome="escudo" Tamanho="20" />
+                    </a>
+                }
                 <button class="td-bt @(_chat ? "on" : "")" title="Chat" @onclick="AbrirChat">
                     <Icone Nome="conversa" Tamanho="20" />
                     @if (E.Chat.Total > 0) { <em class="td-num ch-num">@(E.Chat.Total > 9 ? "9+" : E.Chat.Total.ToString())</em> }
@@ -190,6 +196,7 @@ else
 }
 <JanelasHost />
 @if (E.Iniciado && E.Conta.Logado) { <MrSmartChat /> }
+@if (E.Iniciado && E.Conta.Logado && E.Conta.Travada) { <TelaTravada /> }
 
 @code {
     bool _menuMovel;
@@ -285,10 +292,23 @@ else
         {
             _logadoAntes = true; _ = E.Sino.Carregar(); _timerSino ??= new System.Threading.Timer(_ => InvokeAsync(E.Sino.Carregar), null, 60000, 60000);
             _ = E.Chat.AtualizarResumo(); _timerChat ??= new System.Threading.Timer(_ => InvokeAsync(TiqueChat), null, 4000, 4000);
+            _timerInativo ??= new System.Threading.Timer(_ => InvokeAsync(ChecarInatividade), null, 20000, 20000);
             if (E.Conta.Perfil?.Papel == "admin" && !E.Conta.Visao) _ = ChecarUso();
         }
-        else if (!E.Conta.Logado) { _logadoAntes = false; _sino = false; _chat = false; _aviso = null; _timerSino?.Dispose(); _timerSino = null; _timerChat?.Dispose(); _timerChat = null; }
+        else if (!E.Conta.Logado) { _logadoAntes = false; _sino = false; _chat = false; _aviso = null; _timerSino?.Dispose(); _timerSino = null; _timerChat?.Dispose(); _timerChat = null; _timerInativo?.Dispose(); _timerInativo = null; }
         Atualizar();
+    }
+    // trava por inatividade: sem clique, tecla, rolagem ou toque por Conta.InativoMin minutos
+    System.Threading.Timer? _timerInativo;
+    async Task ChecarInatividade()
+    {
+        if (!E.Conta.Logado || E.Conta.Travada) return;
+        try
+        {
+            var ms = await E.Nav.Inativo();
+            if (ms > QSmart.UI.Servicos.Conta.InativoMin * 60000) { await E.Conta.Travar(); Atualizar(); }
+        }
+        catch { }
     }
     // administrador: confere uma vez por sessão se há algum limite perto de estourar (ponto no botão de uso)
     async Task ChecarUso()

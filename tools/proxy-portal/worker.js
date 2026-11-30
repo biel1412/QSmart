@@ -9,6 +9,8 @@ const PORTAL = "https://api.portaldatransparencia.gov.br";
 const GROQ = "https://api.groq.com";
 const ITERACOES = 100000;          // máximo aceito pelo PBKDF2 do Workers
 const SESSAO_HORAS = 12;
+const INATIVO_MIN = 25;            // sem uso por esse tempo, a tela pede a senha de novo
+const AUDITORIA_DIAS = 180;        // o registro de auditoria guarda 6 meses
 const MAX_FALHAS = 5, TRAVA_MIN = 10;
 
 export default {
@@ -237,7 +239,7 @@ const LIMITES_USO = {
   arquivoMaxBytes: 100 * 1024 * 1024,
 };
 const MODULO_TABELA = t =>
-  /^(usuarios|sessoes|dias|uso)$/.test(t) ? "Contas e acessos" : t.startsWith("oo_") ? "One a One" : t.startsWith("fe_") ? "Férias"
+  /^(usuarios|sessoes|dias|uso|aparelhos)$/.test(t) ? "Contas e acessos" : t === "auditoria" ? "Registro de auditoria" : t.startsWith("oo_") ? "One a One" : t.startsWith("fe_") ? "Férias"
   : t === "dayoff" ? "Day off" : t.startsWith("chat_") ? "Chat" : t === "notificacoes" ? "Notificações" : t.startsWith("feed_") ? "Feed"
   : t.startsWith("sn_") ? "Smart Note" : t === "downloads" ? "Downloads" : t === "kv" ? "Bases e configurações" : t === "uso_dia" ? "Medição de uso" : "Outros";
 
@@ -427,9 +429,27 @@ async function logado(req, env) {
   const t = (req.headers.get("Authorization") || "").replace(/^Bearer\s*/i, "").trim();
   if (!t || t.startsWith("gsk_")) return null;
   const u = await env.DB.prepare(
-    "SELECT u.*, s.visao AS _visao FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ? AND s.expira > ? AND u.status = 'ativo'"
+    "SELECT u.*, s.visao AS _visao, s.rowid AS _sid, s.travada AS _travada, s.ultimo_uso AS _uso FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ? AND s.expira > ? AND u.status = 'ativo'"
   ).bind(await sha256(t), agora()).first();
   return u || null;
+}
+
+// ---------- segurança: de onde veio o acesso, registro de auditoria ----------
+const ipDe = req => (req.headers.get("CF-Connecting-IP") || "").slice(0, 45);
+const localDe = req => { const c = req.cf || {}; return [c.city, c.region, c.country].filter(Boolean).join(", ").slice(0, 80); };
+function aparelhoDe(req) {
+  const ua = req.headers.get("User-Agent") || "";
+  const nav = /Edg\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navegador";
+  const so = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad|iPod/.test(ua) ? "iPhone/iPad" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "outro sistema";
+  return `${nav} · ${so}`;
+}
+// grava uma ação no registro (só o administrador vê); o detalhe vai cifrado
+async function auditar(env, req, { usuario = null, usuarioTxt = "", acao, alvo = null, detalhe = "" }) {
+  try {
+    await env.DB.prepare("INSERT INTO auditoria (em, usuario_id, usuario_txt, acao, alvo_id, detalhe, ip, local, aparelho) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(agora(), usuario, String(usuarioTxt).slice(0, 60), acao, alvo, detalhe ? await cifrar(env, String(detalhe).slice(0, 400)) : "", ipDe(req), localDe(req), aparelhoDe(req)).run();
+    if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM auditoria WHERE em < ?").bind(new Date(Date.now() - AUDITORIA_DIAS * 864e5).toISOString()).run();
+  } catch { }
 }
 
 async function marcarDia(env, id) {
@@ -609,9 +629,11 @@ async function api(req, env, url) {
     const b = await corpo(req);
     const u = await env.DB.prepare("SELECT * FROM usuarios WHERE usuario = ?").bind(String(b.usuario || "").trim().toLowerCase()).first();
     const generico = rota === "entrar" ? "Usuário ou senha incorretos." : "Usuário ou código de recuperação incorretos.";
-    if (!u) { await hashSenha("x"); return erro(generico, 401); }
+    const digitado = String(b.usuario || "").trim().toLowerCase();
+    if (!u) { await hashSenha("x"); await auditar(env, req, { usuarioTxt: digitado, acao: rota === "entrar" ? "login_falha" : "recuperacao_falha", detalhe: "usuário não existe" }); return erro(generico, 401); }
     if (u.travado_ate && u.travado_ate > agora()) {
       const min = Math.max(1, Math.ceil((new Date(u.travado_ate).getTime() - Date.now()) / 60000));
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "login_travado", detalhe: `tentativa durante o bloqueio (faltam ${min} min)` });
       return erro(`Muitas tentativas erradas. Tente de novo em ${min} min.`, 429);
     }
     const ok = rota === "entrar" ? await confere(String(b.senha || ""), u.senha) : await confere(normCodigo(b.codigo), u.recuperacao);
@@ -620,6 +642,8 @@ async function api(req, env, url) {
       if (falhas >= MAX_FALHAS)
         await env.DB.prepare("UPDATE usuarios SET falhas = 0, travado_ate = ? WHERE id = ?").bind(new Date(Date.now() + TRAVA_MIN * 60000).toISOString(), u.id).run();
       else await env.DB.prepare("UPDATE usuarios SET falhas = ? WHERE id = ?").bind(falhas, u.id).run();
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: rota === "entrar" ? "login_falha" : "recuperacao_falha",
+        detalhe: falhas >= MAX_FALHAS ? `${rota === "entrar" ? "senha" : "código"} errado: conta bloqueada por ${TRAVA_MIN} min` : `${rota === "entrar" ? "senha" : "código"} errado (${falhas}ª tentativa)` });
       return erro(generico, 401);
     }
     if (rota === "recuperar") {
@@ -630,6 +654,7 @@ async function api(req, env, url) {
         env.DB.prepare("UPDATE usuarios SET senha = ?, recuperacao = ?, falhas = 0, travado_ate = NULL WHERE id = ?").bind(await hashSenha(nova), await hashSenha(normCodigo(codigo)), u.id),
         env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ?").bind(u.id),
       ]);
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "senha_recuperada", detalhe: "senha trocada com o código de recuperação; todas as sessões encerradas" });
       return json({ ok: true, codigo, status: u.status });
     }
     if (u.status === "pendente") return erro("Seu cadastro ainda está aguardando a aprovação do administrador.", 403, { motivo: "pendente" });
@@ -637,12 +662,31 @@ async function api(req, env, url) {
     const bytes = aleatorio(32);
     const token = b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const expira = new Date(Date.now() + SESSAO_HORAS * 3600e3).toISOString();
+    const aparelho = aparelhoDe(req), local = localDe(req), em = agora();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO sessoes (token, usuario_id, expira) VALUES (?, ?, ?)").bind(await sha256(token), u.id, expira),
+      env.DB.prepare("INSERT INTO sessoes (token, usuario_id, expira, criada_em, ultimo_uso, aparelho, local) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(await sha256(token), u.id, expira, em, em, aparelho, local),
       env.DB.prepare("UPDATE usuarios SET falhas = 0, travado_ate = NULL, ultimo_acesso = ? WHERE id = ?").bind(agora(), u.id),
       env.DB.prepare("DELETE FROM sessoes WHERE expira < ?").bind(agora()),
     ]);
     await marcarDia(env, u.id);
+    // navegador novo (identificado por um código guardado nele): avisa a pessoa no sininho
+    const disp = String(b.disp || "").slice(0, 80);
+    let novo = false;
+    if (disp.length >= 16) {
+      const dh = await sha256(disp);
+      const ja = await env.DB.prepare("SELECT 1 AS x FROM aparelhos WHERE usuario_id = ? AND disp = ?").bind(u.id, dh).first();
+      if (ja) await env.DB.prepare("UPDATE aparelhos SET ultimo = ?, aparelho = ? WHERE usuario_id = ? AND disp = ?").bind(em, aparelho, u.id, dh).run();
+      else {
+        const qtd = await env.DB.prepare("SELECT COUNT(*) AS n FROM aparelhos WHERE usuario_id = ?").bind(u.id).first();
+        await env.DB.prepare("INSERT INTO aparelhos (usuario_id, disp, primeiro, ultimo, aparelho) VALUES (?, ?, ?, ?, ?)").bind(u.id, dh, em, em, aparelho).run();
+        if (qtd && qtd.n > 0) {
+          novo = true;
+          await env.DB.prepare("INSERT INTO notificacoes (usuario_id, tipo, de_id, post_id, ref, criado_em) VALUES (?, 'acesso', NULL, NULL, ?, ?)")
+            .bind(u.id, await cifrar(env, JSON.stringify({ aparelho, local })), em).run();
+        }
+      }
+    }
+    await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "login", detalhe: novo ? "entrou por um navegador novo" : "" });
     return json({ token, expira, perfil: await perfil(env, u) });
   }
 
@@ -678,12 +722,82 @@ async function api(req, env, url) {
   // ---------- daqui para baixo, só logado ----------
   const u = await logado(req, env);
   if (!u) return erro("Sessão expirada. Entre de novo.", 401, { motivo: "sessao" });
+  // bloqueio por inatividade: navegador fechado ou parado há mais de INATIVO_MIN minutos também trava (a tela trava sozinha antes, no navegador)
+  {
+    const parado = u._uso ? Date.now() - new Date(u._uso).getTime() : 0;
+    if (!u._travada && parado > INATIVO_MIN * 60000) {
+      await env.DB.prepare("UPDATE sessoes SET travada = 1 WHERE rowid = ?").bind(u._sid).run();
+      u._travada = 1;
+      await auditar(env, req, { usuario: u._visao || u.id, usuarioTxt: u.usuario, acao: "tela_bloqueada", detalhe: `sem uso por mais de ${INATIVO_MIN} min` });
+    }
+    if (u._travada && !["sair", "conta/destravar"].includes(rota))
+      return erro("A tela foi bloqueada por inatividade. Digite sua senha para continuar.", 423, { motivo: "travada" });
+    if (!u._uso || parado > 60000) await env.DB.prepare("UPDATE sessoes SET ultimo_uso = ? WHERE rowid = ?").bind(agora(), u._sid).run();
+  }
   // "ver como": o administrador olha a conta de outra pessoa só para ler; nada é gravado
   if (u._visao && m !== "GET" && !(rota === "sair" || rota === "mr/perguntar")) return erro("Modo visualização: nada é salvo.", 403, { motivo: "visao" });
 
   if (rota === "sair" && m === "POST") {
     const t = (req.headers.get("Authorization") || "").replace(/^Bearer\s*/i, "").trim();
     await env.DB.prepare("DELETE FROM sessoes WHERE token = ?").bind(await sha256(t)).run();
+    if (!u._visao) await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "logout" });
+    return json({ ok: true });
+  }
+
+  // ---------- trava de tela e sessões ativas ----------
+  if (rota === "conta/travar" && m === "POST") {
+    await env.DB.prepare("UPDATE sessoes SET travada = 1 WHERE rowid = ?").bind(u._sid).run();
+    await auditar(env, req, { usuario: u._visao || u.id, usuarioTxt: u.usuario, acao: "tela_bloqueada", detalhe: `sem uso por ${INATIVO_MIN} min` });
+    return json({ ok: true });
+  }
+  if (rota === "conta/destravar" && m === "POST") {
+    const b = await corpo(req);
+    // no "ver como" quem destrava é o administrador, com a senha dele
+    const dono = u._visao ? await env.DB.prepare("SELECT * FROM usuarios WHERE id = ?").bind(u._visao).first() : u;
+    if (!dono) return erro("Sessão expirada. Entre de novo.", 401, { motivo: "sessao" });
+    if (!(await confere(String(b.senha || ""), dono.senha))) {
+      const falhas = (dono.falhas || 0) + 1;
+      if (falhas >= MAX_FALHAS) {
+        await env.DB.batch([
+          env.DB.prepare("UPDATE usuarios SET falhas = 0 WHERE id = ?").bind(dono.id),
+          env.DB.prepare("DELETE FROM sessoes WHERE rowid = ?").bind(u._sid),
+        ]);
+        await auditar(env, req, { usuario: dono.id, usuarioTxt: dono.usuario, acao: "desbloqueio_falha", detalhe: "senha errada várias vezes: sessão encerrada" });
+        return erro("Senha errada muitas vezes. Entre de novo.", 401, { motivo: "sessao" });
+      }
+      await env.DB.prepare("UPDATE usuarios SET falhas = ? WHERE id = ?").bind(falhas, dono.id).run();
+      await auditar(env, req, { usuario: dono.id, usuarioTxt: dono.usuario, acao: "desbloqueio_falha", detalhe: `senha errada (${falhas}ª tentativa)` });
+      return erro(`Senha incorreta. Restam ${MAX_FALHAS - falhas} tentativa(s).`, 401, { motivo: "senha" });
+    }
+    await env.DB.batch([
+      env.DB.prepare("UPDATE sessoes SET travada = 0, ultimo_uso = ? WHERE rowid = ?").bind(agora(), u._sid),
+      env.DB.prepare("UPDATE usuarios SET falhas = 0 WHERE id = ?").bind(dono.id),
+    ]);
+    await auditar(env, req, { usuario: dono.id, usuarioTxt: dono.usuario, acao: "tela_desbloqueada" });
+    return json({ ok: true });
+  }
+  if (rota === "conta/sessoes" && m === "GET") {
+    const r = await env.DB.prepare("SELECT rowid AS id, criada_em, ultimo_uso, aparelho, local, travada FROM sessoes WHERE usuario_id = ? AND visao = 0 AND expira > ? ORDER BY ultimo_uso DESC").bind(u.id, agora()).all();
+    return json({ sessoes: (r.results || []).map(x => ({ id: x.id, criada: x.criada_em, ultimo: x.ultimo_uso, aparelho: x.aparelho || "Navegador", local: x.local || "", travada: !!x.travada, atual: x.id === u._sid })) });
+  }
+  if (rota === "conta/sessoes/sair" && m === "POST") {
+    const b = await corpo(req);
+    if (b.outras) {
+      const r = await env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ? AND visao = 0 AND rowid != ?").bind(u.id, u._sid).run();
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "sessoes_encerradas", detalhe: `saiu de todos os outros aparelhos (${r.meta?.changes || 0})` });
+      return json({ ok: true, encerradas: r.meta?.changes || 0 });
+    }
+    const id = Number(b.id) || 0;
+    if (id === u._sid) return erro("Para sair deste aparelho, use o botão Sair.");
+    const r = await env.DB.prepare("DELETE FROM sessoes WHERE rowid = ? AND usuario_id = ? AND visao = 0").bind(id, u.id).run();
+    if (r.meta?.changes) await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "sessoes_encerradas", detalhe: "encerrou a sessão de outro aparelho" });
+    return json({ ok: true, encerradas: r.meta?.changes || 0 });
+  }
+  // exportações (PDF, Excel, imagens) avisadas pelo próprio navegador
+  if (rota === "conta/registrar" && m === "POST") {
+    const b = await corpo(req);
+    if (b.acao !== "exportacao") return erro("Ação inválida.");
+    await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "exportacao", detalhe: String(b.detalhe || "").slice(0, 200) });
     return json({ ok: true });
   }
 
@@ -708,6 +822,7 @@ async function api(req, env, url) {
     if (!(await confere(String(b.atual || ""), u.senha))) return erro("A senha atual não confere.", 401);
     if (String(b.nova || "").length < 8) return erro("A nova senha precisa ter pelo menos 8 caracteres.");
     await env.DB.prepare("UPDATE usuarios SET senha = ? WHERE id = ?").bind(await hashSenha(String(b.nova)), u.id).run();
+    await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "senha_trocada" });
     return json({ ok: true });
   }
 
@@ -732,6 +847,17 @@ async function api(req, env, url) {
       return json({ usuarios: r.results || [] });
     }
     if (rota === "admin/uso" && m === "GET") return json(await painelUso(env));
+    if (rota === "admin/auditoria" && m === "GET") {
+      const dias = Math.max(1, Math.min(AUDITORIA_DIAS, Number(url.searchParams.get("dias")) || 30));
+      const desde = new Date(Date.now() - dias * 864e5).toISOString();
+      const r = await env.DB.prepare("SELECT a.*, x.nome AS unome, x.sobrenome AS usob, y.usuario AS alvo_usuario FROM auditoria a LEFT JOIN usuarios x ON x.id = a.usuario_id LEFT JOIN usuarios y ON y.id = a.alvo_id WHERE a.em >= ? ORDER BY a.id DESC LIMIT 2000").bind(desde).all();
+      const itens = [];
+      for (const x of r.results || []) {
+        let det = ""; if (x.detalhe) { try { det = await decifrar(env, x.detalhe); } catch { det = "(não foi possível ler)"; } }
+        itens.push({ id: x.id, em: x.em, acao: x.acao, usuario: x.usuario_txt, nome: x.unome ? `${x.unome} ${x.usob}`.trim() : "", alvo: x.alvo_usuario || "", detalhe: det, ip: x.ip, local: x.local, aparelho: x.aparelho });
+      }
+      return json({ itens, dias, guardaDias: AUDITORIA_DIAS });
+    }
     if (rota === "admin/tema" && m === "PUT") {
       const b = await corpo(req);
       const tema = String(b.tema || "");
@@ -739,6 +865,7 @@ async function api(req, env, url) {
       const ate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.ate || "")) ? String(b.ate) : "";
       if (ate && ate < hojeBR()) return erro("A data para desligar já passou.");
       const valor = { tema, ate: tema ? ate : "", por: `${u.nome} ${u.sobrenome}`.trim(), em: agora() };
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "admin_tema", detalhe: `tema: ${b.tema || "padrão"}` });
       await env.DB.prepare("INSERT INTO kv (chave, valor) VALUES ('tema_sazonal', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").bind(JSON.stringify(valor)).run();
       return json({ ok: true, ...(await temaAtual(env)) });
     }
@@ -751,6 +878,13 @@ async function api(req, env, url) {
       const status = ["ativo", "pendente", "bloqueado"].includes(b.status) ? b.status : alvo.status;
       const lideranca = typeof b.lideranca === "string" ? b.lideranca.trim().slice(0, 80) : alvo.lideranca;
       await env.DB.prepare("UPDATE usuarios SET papel = ?, status = ?, lideranca = ? WHERE id = ?").bind(papel, status, lideranca, alvo.id).run();
+      {
+        const mud = [];
+        if (papel !== alvo.papel) mud.push(`papel: ${alvo.papel} → ${papel}`);
+        if (status !== alvo.status) mud.push(`acesso: ${alvo.status} → ${status}`);
+        if ((lideranca || "") !== (alvo.lideranca || "")) mud.push(`equipe: "${alvo.lideranca || ""}" → "${lideranca || ""}"`);
+        if (mud.length) await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "admin_usuario", alvo: alvo.id, detalhe: `${alvo.usuario}: ${mud.join("; ")}` });
+      }
       // o coordenador mudou o nome da coordenação: as pessoas dele acompanham
       if (alvo.papel === "coordenador" && papel === "coordenador" && lideranca !== (alvo.lideranca || "")) {
         const antigo = coordDoUsuario(alvo), novo = coordDoUsuario({ ...alvo, lideranca });
@@ -828,7 +962,8 @@ async function api(req, env, url) {
       if (alvo.status !== "ativo") return erro("Só dá para ver contas ativas.");
       const token = b64(aleatorio(32)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
       const expira = new Date(Date.now() + 2 * 3600e3).toISOString();
-      await env.DB.prepare("INSERT INTO sessoes (token, usuario_id, expira, visao) VALUES (?, ?, ?, ?)").bind(await sha256(token), alvo.id, expira, u.id).run();
+      await env.DB.prepare("INSERT INTO sessoes (token, usuario_id, expira, visao, criada_em, ultimo_uso, aparelho, local) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(await sha256(token), alvo.id, expira, u.id, agora(), agora(), aparelhoDe(req), localDe(req)).run();
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "ver_como", alvo: alvo.id, detalhe: `abriu a conta de ${alvo.usuario} só para ver` });
       return json({ token, perfil: await perfil(env, alvo) });
     }
     if (rota === "admin/recuperacao" && m === "POST") {
@@ -836,14 +971,19 @@ async function api(req, env, url) {
       const codigo = novoCodigo();
       const r = await env.DB.prepare("UPDATE usuarios SET recuperacao = ?, falhas = 0, travado_ate = NULL WHERE id = ?").bind(await hashSenha(normCodigo(codigo)), b.id).run();
       if (!r.meta || !r.meta.changes) return erro("Usuário não encontrado.", 404);
+      const al = await env.DB.prepare("SELECT usuario FROM usuarios WHERE id = ?").bind(b.id).first();
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "admin_recuperacao", alvo: Number(b.id) || null, detalhe: `gerou um código de recuperação para ${al?.usuario || b.id}` });
       return json({ codigo });
     }
     if (rota === "admin/excluir" && m === "POST") {
       const b = await corpo(req);
       if (b.id === u.id) return erro("Você não pode excluir a sua própria conta.");
+      const exc = await env.DB.prepare("SELECT usuario, nome, sobrenome FROM usuarios WHERE id = ?").bind(b.id).first();
+      await auditar(env, req, { usuario: u.id, usuarioTxt: u.usuario, acao: "admin_excluir", alvo: Number(b.id) || null, detalhe: exc ? `excluiu a conta ${exc.usuario} (${exc.nome} ${exc.sobrenome})` : `excluiu a conta ${b.id}` });
       await env.DB.batch([
         env.DB.prepare("DELETE FROM sessoes WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM uso WHERE usuario_id = ?").bind(b.id),
+        env.DB.prepare("DELETE FROM aparelhos WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM dias WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM sn_membros WHERE usuario_id = ? OR caderno_id IN (SELECT id FROM sn_cadernos WHERE usuario_id = ?)").bind(b.id, b.id),
         env.DB.prepare("DELETE FROM sn_paginas WHERE usuario_id = ?").bind(b.id),
@@ -1778,6 +1918,11 @@ async function api(req, env, url) {
     for (const x of r.results || []) {
       if (x.de_id && !(x.de_id in fotos)) fotos[x.de_id] = x.foto ? await decifrar(env, x.foto) : "";
       if (x.tipo === "caderno" && !x.cnome) continue;
+      if (x.tipo === "acesso") {
+        let a = {}; try { a = JSON.parse(await decifrar(env, x.ref || "")); } catch { }
+        itens.push({ id: x.id, tipo: x.tipo, postId: 0, ref: "", criadoEm: x.criado_em, lida: !!x.lida, de: 0, nome: "Novo acesso à sua conta", trecho: [a.aparelho, a.local].filter(Boolean).join(" · ") });
+        continue;
+      }
       if (x.tipo === "aniversario") {
         let a = {}; try { a = JSON.parse(await decifrar(env, (x.ref || "").split("|").slice(1).join("|"))); } catch { }
         itens.push({ id: x.id, tipo: x.tipo, postId: 0, ref: (x.ref || "").split("|")[0] + "|" + (a.lid || ""), criadoEm: x.criado_em, lida: !!x.lida, de: 0, nome: a.nome || "Alguém da equipe", trecho: "" });

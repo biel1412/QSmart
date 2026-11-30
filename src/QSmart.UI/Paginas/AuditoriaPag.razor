@@ -1,0 +1,160 @@
+@page "/auditoria"
+@inject Estado E
+@using QSmart.UI.Servicos
+
+<Pagina Titulo="Registro de auditoria" Grupo="Administração"
+        Sub="Quem entrou, quem errou a senha e de onde, quem mudou papéis ou bloqueou alguém, quem usou o “ver como”, quem exportou relatórios e as travas de tela. Só o administrador vê. Guardado por 6 meses.">
+    <Kpis>
+        @if (_itens != null)
+        {
+            var vis = Filtrados().ToList();
+            <Kpi Titulo="Eventos" Cor="blue" Valor="@vis.Count.ToString()" Detalhe="@($"no período · {_itens.Count} no total")" />
+            <Kpi Titulo="Entradas" Cor="green" Valor="@_itens.Count(i => i.Acao == "login").ToString()" Detalhe="@($"{_itens.Where(i => i.Acao == "login").Select(i => i.Usuario).Distinct().Count()} pessoa(s)")" />
+            <Kpi Titulo="Senhas erradas" Cor="@(_itens.Any(i => i.Acao is "login_falha" or "desbloqueio_falha" or "login_travado") ? "red" : "green")"
+                 Valor="@_itens.Count(i => i.Acao is "login_falha" or "desbloqueio_falha" or "recuperacao_falha").ToString()"
+                 Detalhe="@($"{_itens.Count(i => i.Acao == "login_travado" || i.Detalhe.Contains("bloqueada por"))} bloqueio(s) por tentativas")" />
+            <Kpi Titulo="Ações de administrador" Cor="purple" Valor="@_itens.Count(i => i.Acao.StartsWith("admin_") || i.Acao == "ver_como").ToString()" Detalhe="papéis, acessos, ver como, códigos" />
+            <Kpi Titulo="Exportações" Cor="amber" Valor="@_itens.Count(i => i.Acao == "exportacao").ToString()" Detalhe="PDFs, planilhas e imagens baixados" />
+        }
+    </Kpis>
+    <ChildContent>
+        @if (E.Conta.Perfil?.Papel != "admin")
+        {
+            <div class="oo-bloqueio"><Icone Nome="cadeado" Tamanho="26" /><div><b>Só o administrador vê esta página.</b></div></div>
+        }
+        else if (_erro != "") { <div class="oo-bloqueio"><Icone Nome="alerta" Tamanho="26" /><div><b>@_erro</b></div></div> }
+        else if (_itens == null) { <p class="muted">Carregando o registro…</p> }
+        else
+        {
+            <div class="au-filtros">
+                <select class="campo au-per" value="@_dias" @onchange="TrocarDias" title="Período">
+                    <option value="1">Últimas 24 horas</option>
+                    <option value="7">Últimos 7 dias</option>
+                    <option value="30">Últimos 30 dias</option>
+                    <option value="90">Últimos 90 dias</option>
+                    <option value="180">Últimos 6 meses</option>
+                </select>
+                <button class="btn btn-sec" disabled="@_carregando" @onclick="Carregar" title="Buscar de novo"><Icone Nome="atualizar" Tamanho="16" /></button>
+                <div class="au-busca"><Icone Nome="busca" Tamanho="15" /><input placeholder="Buscar pessoa, IP, local ou detalhe…" @bind="_busca" @bind:event="oninput" /></div>
+                @foreach (var (k, rot) in Grupos)
+                {
+                    var kk = k;
+                    <button class="chip @(_grupo == kk ? "ativo" : "")" @onclick="() => _grupo = kk">@rot</button>
+                }
+            </div>
+            var lista = Filtrados().Take(_mostrar).ToList();
+            @if (lista.Count == 0)
+            {
+                <p class="muted">Nenhum evento com esses filtros.</p>
+            }
+            else
+            {
+                <div class="au-lista">
+                    @{ DateTime? dia = null; }
+                    @foreach (var i in lista)
+                    {
+                        if (dia != i.Em.Date) { dia = i.Em.Date; <div class="au-dia">@DiaTxt(i.Em)</div> }
+                        var (ic, cor, rot) = Info(i.Acao);
+                        <div class="au-item @cor" @key="i.Id">
+                            <span class="au-ic"><Icone Nome="@ic" Tamanho="16" /></span>
+                            <div class="au-txt">
+                                <div class="au-l1"><b>@rot</b><span class="au-quem">@(i.Nome != "" ? $"{i.Nome} ({i.Usuario})" : i.Usuario != "" ? i.Usuario : "—")</span>
+                                    @if (i.Alvo != "") { <span class="au-alvo">→ @i.Alvo</span> }</div>
+                                @if (i.Detalhe != "") { <div class="au-det">@i.Detalhe</div> }
+                                <div class="au-meta">
+                                    <span title="Horário">@i.Em.ToString("HH:mm:ss")</span>
+                                    @if (i.Local != "") { <span title="Local aproximado pela rede"><Icone Nome="local" Tamanho="12" /> @i.Local</span> }
+                                    @if (i.Ip != "") { <span title="Endereço IP">IP @i.Ip</span> }
+                                    @if (i.Aparelho != "") { <span>@i.Aparelho</span> }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                @if (Filtrados().Count() > _mostrar)
+                {
+                    <button class="btn btn-sec" style="margin-top:12px" @onclick="() => _mostrar += 200">Mostrar mais</button>
+                }
+            }
+        }
+    </ChildContent>
+</Pagina>
+
+@code {
+    List<Conta.ItemAuditoria>? _itens;
+    string _erro = "", _busca = "", _grupo = "";
+    int _dias = 30, _mostrar = 200;
+    bool _carregando;
+
+    static readonly (string k, string rot)[] Grupos =
+    {
+        ("", "Tudo"), ("acesso", "Entradas e saídas"), ("falha", "Senhas erradas"), ("admin", "Administrador"),
+        ("tela", "Trava de tela"), ("sessao", "Sessões e senhas"), ("exportacao", "Exportações"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (E.Conta.Perfil?.Papel == "admin") await Carregar();
+    }
+
+    async Task Carregar()
+    {
+        _carregando = true; _erro = "";
+        var (itens, erro) = await E.Conta.Auditoria(_dias);
+        _itens = itens; if (itens == null) _erro = erro ?? "Não consegui carregar o registro.";
+        _carregando = false; _mostrar = 200;
+    }
+
+    async Task TrocarDias(ChangeEventArgs ev) { _dias = int.TryParse(ev.Value?.ToString(), out var d) ? d : 30; await Carregar(); }
+
+    IEnumerable<Conta.ItemAuditoria> Filtrados()
+    {
+        var q = (_itens ?? new()).AsEnumerable();
+        q = _grupo switch
+        {
+            "acesso" => q.Where(i => i.Acao is "login" or "logout"),
+            "falha" => q.Where(i => i.Acao is "login_falha" or "login_travado" or "desbloqueio_falha" or "recuperacao_falha"),
+            "admin" => q.Where(i => i.Acao.StartsWith("admin_") || i.Acao == "ver_como"),
+            "tela" => q.Where(i => i.Acao is "tela_bloqueada" or "tela_desbloqueada" or "desbloqueio_falha"),
+            "sessao" => q.Where(i => i.Acao is "sessoes_encerradas" or "senha_trocada" or "senha_recuperada"),
+            "exportacao" => q.Where(i => i.Acao == "exportacao"),
+            _ => q,
+        };
+        if (!string.IsNullOrWhiteSpace(_busca))
+        {
+            var b = QSmart.Core.Texto.SemAcento(_busca).ToLowerInvariant();
+            q = q.Where(i => QSmart.Core.Texto.SemAcento($"{i.Usuario} {i.Nome} {i.Alvo} {i.Detalhe} {i.Ip} {i.Local} {i.Aparelho} {Info(i.Acao).rot}").ToLowerInvariant().Contains(b));
+        }
+        return q;
+    }
+
+    static (string ic, string cor, string rot) Info(string a) => a switch
+    {
+        "login" => ("entrar", "ok", "Entrou"),
+        "logout" => ("sair", "neutro", "Saiu"),
+        "login_falha" => ("alerta", "ruim", "Senha errada"),
+        "login_travado" => ("cadeado", "ruim", "Tentou entrar com a conta bloqueada"),
+        "recuperacao_falha" => ("alerta", "ruim", "Código de recuperação errado"),
+        "senha_recuperada" => ("chave", "atencao", "Recuperou a senha"),
+        "senha_trocada" => ("chave", "neutro", "Trocou a senha"),
+        "tela_bloqueada" => ("cadeado", "neutro", "Tela travada por inatividade"),
+        "tela_desbloqueada" => ("cadeado", "ok", "Destravou a tela"),
+        "desbloqueio_falha" => ("alerta", "ruim", "Senha errada ao destravar"),
+        "sessoes_encerradas" => ("sair", "atencao", "Encerrou sessões"),
+        "admin_usuario" => ("usuarios", "admin", "Alterou uma conta"),
+        "admin_recuperacao" => ("chave", "admin", "Gerou código de recuperação"),
+        "admin_excluir" => ("lixo", "ruim", "Excluiu uma conta"),
+        "admin_tema" => ("estrela", "admin", "Mudou o tema da plataforma"),
+        "ver_como" => ("olho", "admin", "Usou o “ver como”"),
+        "exportacao" => ("download", "export", "Exportou um arquivo"),
+        _ => ("info", "neutro", a),
+    };
+
+    static string DiaTxt(DateTime d)
+    {
+        var hoje = DateTime.Now.Date;
+        if (d.Date == hoje) return "Hoje";
+        if (d.Date == hoje.AddDays(-1)) return "Ontem";
+        return $"{QSmart.Core.Texto.DiaSemana(DateOnly.FromDateTime(d))}, {d:dd/MM/yyyy}";
+    }
+}
