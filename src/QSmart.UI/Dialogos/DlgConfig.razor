@@ -180,7 +180,7 @@
         _testandoT = true; StateHasChanged();
         try
         {
-            var r = await E.Nav.GetH(E.UrlPortal(QSmart.Core.Relacionamento.Radar.UrlPortalTeste), new() { ["chave-api-dados"] = chave, ["Accept"] = "application/json" });
+            var r = await E.Nav.GetH(E.UrlPortal(QSmart.Core.Relacionamento.Radar.UrlPortalTeste), E.ComSessao(new() { ["chave-api-dados"] = chave, ["Accept"] = "application/json" }));
             if (r.Status is 401 or 403) { _transpOk = false; _msgTransp = $"O Portal recusou ({r.Status}). Resposta: {Trecho(r.Texto)}"; return; }
             await E.SalvarChaveTransp(chave);
             _novaTransp = ""; _transpOk = r.Status == 200;

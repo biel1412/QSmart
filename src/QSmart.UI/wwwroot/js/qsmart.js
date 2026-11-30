@@ -284,9 +284,12 @@
     },
   };
   // Análise com IA: chamada direta do navegador para o Groq (a chave fica só neste navegador).
-  const ia = async (url, chave, corpo) => {
+  const ia = async (url, chave, corpo, sessao) => {
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + chave }, body: corpo });
+      const h = { 'Content-Type': 'application/json' };
+      if (chave) h['Authorization'] = 'Bearer ' + chave;
+      if (sessao) h['X-QSmart-Sessao'] = sessao;   // o intermediário só atende quem está logado no QSmart
+      const r = await fetch(url, { method: 'POST', headers: h, body: corpo });
       return { status: r.status, texto: await r.text() };
     } catch (e) { return { status: 0, texto: String(e) }; }
   };

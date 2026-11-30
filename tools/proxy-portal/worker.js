@@ -11,6 +11,8 @@ const ITERACOES = 100000;          // máximo aceito pelo PBKDF2 do Workers
 const SESSAO_HORAS = 12;
 const INATIVO_MIN = 25;            // sem uso por esse tempo, a tela pede a senha de novo
 const AUDITORIA_DIAS = 180;        // o registro de auditoria guarda 6 meses
+const LIMITE_IP_FALHAS = 30, LIMITE_IP_MIN = 15;   // senhas erradas da mesma rede (todas as contas) antes de travar a rede
+const LIMITE_CADASTROS_HORA = 10;                   // cadastros novos da mesma rede por hora
 const MAX_FALHAS = 5, TRAVA_MIN = 10;
 
 export default {
@@ -20,7 +22,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": permitida ? origem : ORIGENS[0],
       "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "chave-api-dados, Accept, Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "chave-api-dados, Accept, Content-Type, Authorization, X-QSmart-Sessao",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin",
     };
@@ -37,7 +39,12 @@ export default {
     let status = 500;
     try {
       let r;
-      if (url.pathname.startsWith("/api/")) {
+      // intermediários do Portal e da IA: só para quem está logado no QSmart (as chaves do servidor não ficam abertas)
+      const ehProxy = url.pathname.startsWith("/api-de-dados/") || url.pathname.startsWith("/groq/");
+      const sessaoProxy = ehProxy ? await sessaoValida(env, req.headers.get("X-QSmart-Sessao") || "") : null;
+      if (ehProxy && !sessaoProxy) {
+        r = json({ erro: "Entre no QSmart para usar esta consulta.", motivo: "sessao" }, 401);
+      } else if (url.pathname.startsWith("/api/")) {
         r = await api(req, env, url);
       } else if (url.pathname.startsWith("/api-de-dados/") && req.method === "GET") {
         const chave = req.headers.get("chave-api-dados") || env.CHAVE_PORTAL || "";
@@ -60,10 +67,14 @@ export default {
       // arquivos (Downloads): tamanho e nome vão junto, para a barra de progresso e o nome do arquivo
       for (const k of ["Content-Length", "Content-Disposition"]) if (r.headers.get(k)) h.set(k, r.headers.get(k));
       h.set("Access-Control-Expose-Headers", "Content-Length, Content-Disposition");
+      h.set("X-Content-Type-Options", "nosniff");
+      h.set("Referrer-Policy", "no-referrer");
+      if (url.pathname.startsWith("/api/")) h.set("Cache-Control", "no-store");
       status = r.status;
       return new Response(r.body, { status: r.status, headers: h });
     } catch (e) {
-      return new Response(JSON.stringify({ erro: "Falha no servidor: " + (e && e.message || e) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } });
+      console.error(e);   // o detalhe fica só no log da Cloudflare; quem chamou recebe uma mensagem genérica
+      return new Response(JSON.stringify({ erro: "Falha no servidor. Tente de novo em instantes." }), { status: 500, headers: { ...cors, "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" } });
     } finally {
       if (status >= 500) contar("err");
       if (bruto.DB && ctx && (Date.now() - MED.ult > MED_INTERVALO || ++MED.n >= 150)) ctx.waitUntil(gravarUso(bruto.DB));
@@ -434,6 +445,15 @@ async function logado(req, env) {
   return u || null;
 }
 
+// sessão válida (e com a tela destravada) a partir do token enviado no cabeçalho X-QSmart-Sessao
+async function sessaoValida(env, t) {
+  t = String(t || "").trim();
+  if (t.length < 20 || t.startsWith("gsk_")) return null;
+  const x = await env.DB.prepare("SELECT u.id, s.travada FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.token = ? AND s.expira > ? AND u.status = 'ativo'")
+    .bind(await sha256(t), agora()).first();
+  return x && !x.travada ? x : null;
+}
+
 // ---------- segurança: de onde veio o acesso, registro de auditoria ----------
 const ipDe = req => (req.headers.get("CF-Connecting-IP") || "").slice(0, 45);
 const localDe = req => { const c = req.cf || {}; return [c.city, c.region, c.country].filter(Boolean).join(", ").slice(0, 80); };
@@ -610,6 +630,13 @@ async function api(req, env, url) {
   if (rota === "tema" && m === "GET") return json(await temaAtual(env));
   if (rota === "cadastro" && m === "POST") {
     const b = await corpo(req);
+    {
+      const ip = ipDe(req);
+      if (ip) {
+        const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM auditoria WHERE ip = ? AND acao = 'cadastro' AND em > ?").bind(ip, new Date(Date.now() - 3600e3).toISOString()).first();
+        if (q && q.n >= LIMITE_CADASTROS_HORA) return erro("Muitos cadastros a partir desta rede. Tente de novo mais tarde.", 429);
+      }
+    }
     const usuario = String(b.usuario || "").trim().toLowerCase();
     const nome = String(b.nome || "").trim(), sobrenome = String(b.sobrenome || "").trim(), senha = String(b.senha || "");
     if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) return erro("Usuário: 3 a 30 caracteres, só letras sem acento, números, ponto, traço ou sublinhado.");
@@ -622,11 +649,20 @@ async function api(req, env, url) {
       "INSERT INTO usuarios (usuario, nome, sobrenome, senha, recuperacao, papel, status, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     ).bind(usuario, nome.slice(0, 60), sobrenome.slice(0, 80), await hashSenha(senha), await hashSenha(normCodigo(codigo)),
       primeiro ? "admin" : "usuario", primeiro ? "ativo" : "pendente", agora()).run();
+    await auditar(env, req, { usuarioTxt: usuario, acao: "cadastro", detalhe: primeiro ? "primeira conta (administrador)" : "aguardando aprovação" });
     return json({ codigo, status: primeiro ? "ativo" : "pendente", admin: primeiro });
   }
 
   if ((rota === "entrar" || rota === "recuperar") && m === "POST") {
     const b = await corpo(req);
+    {
+      const ip = ipDe(req);
+      if (ip) {
+        const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM auditoria WHERE ip = ? AND acao IN ('login_falha', 'recuperacao_falha') AND em > ?")
+          .bind(ip, new Date(Date.now() - LIMITE_IP_MIN * 60000).toISOString()).first();
+        if (q && q.n >= LIMITE_IP_FALHAS) return erro(`Muitas tentativas erradas a partir desta rede. Tente de novo em ${LIMITE_IP_MIN} min.`, 429);
+      }
+    }
     const u = await env.DB.prepare("SELECT * FROM usuarios WHERE usuario = ?").bind(String(b.usuario || "").trim().toLowerCase()).first();
     const generico = rota === "entrar" ? "Usuário ou senha incorretos." : "Usuário ou código de recuperação incorretos.";
     const digitado = String(b.usuario || "").trim().toLowerCase();

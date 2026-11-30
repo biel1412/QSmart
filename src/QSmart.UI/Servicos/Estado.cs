@@ -316,7 +316,7 @@ public sealed class Estado
         await IAConfigurada();
         return !string.IsNullOrEmpty(ChaveIA)
             ? await Nav.IA(QSmart.Core.Relacionamento.AnaliseIA.Url, ChaveIA, corpo)
-            : await Nav.IA(UrlIAIntermediario, "", corpo);
+            : await Nav.IA(UrlIAIntermediario, "", corpo, Conta.Token);
     }
     public async Task SalvarChaveIA(string chave, string modelo)
     {
@@ -366,13 +366,19 @@ public sealed class Estado
     {
         var r = await Nav.GetH(UrlPortal(url), CabecalhoPortal());
         if (r.Status == 401 && !string.IsNullOrEmpty(ChaveTransp) && ProxyTransp != null)
-            r = await Nav.GetH(UrlPortal(url), new Dictionary<string, string> { ["Accept"] = "application/json" });
+            r = await Nav.GetH(UrlPortal(url), ComSessao(new Dictionary<string, string> { ["Accept"] = "application/json" }));
         return r;
     }
     public Dictionary<string, string> CabecalhoPortal()
     {
         var d = new Dictionary<string, string> { ["Accept"] = "application/json" };
         if (!string.IsNullOrEmpty(ChaveTransp)) d["chave-api-dados"] = ChaveTransp;
+        return ComSessao(d);
+    }
+    /// <summary>Pelo intermediário do QSmart, a consulta vai com a sessão de quem está logado (ele não atende anônimos).</summary>
+    public Dictionary<string, string> ComSessao(Dictionary<string, string> d)
+    {
+        if (ProxyTransp is { Length: > 0 } && Conta.Token is { Length: > 0 } t) d["X-QSmart-Sessao"] = t;
         return d;
     }
     public async Task SalvarChaveTransp(string chave)

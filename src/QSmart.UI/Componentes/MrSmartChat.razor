@@ -153,9 +153,9 @@
     {
         // histórico (antes desta pergunta), em texto simples
         var hist = new JsonArray();
-        foreach (var m in _msgs.Skip(1).Where(m => !m.Pensando).TakeLast(6)) hist.Add(new JsonObject { ["eu"] = m.Eu, ["texto"] = m.Eu ? m.Texto : m.Plano });
+        foreach (var m in _msgs.Skip(1).Where(m => !m.Pensando).TakeLast(6)) hist.Add(new JsonObject { ["eu"] = m.Eu, ["texto"] = m.Plano });
 
-        _msgs.Add(new Msg { Eu = true, Texto = t, Plano = t });
+        _msgs.Add(new Msg { Eu = true, Texto = Html(t), Plano = t });
         if (MrSmart.Conversa(t) is string c) { _msgs.Add(new Msg { Texto = c, Plano = c }); return; }
 
         var faq = MrSmart.Responder(t);

@@ -48,7 +48,7 @@ public sealed class Navegador
     public ValueTask Festa(string nome, bool enfeites) => _js.InvokeVoidAsync("qsmart.festa", nome, enfeites);
     public ValueTask Focar(string id) => _js.InvokeVoidAsync("qsmart.focar", id);
     public sealed record RespostaHttp(int Status, string Texto);
-    public ValueTask<RespostaHttp> IA(string url, string chave, string corpo) => _js.InvokeAsync<RespostaHttp>("qsmart.ia", url, chave, corpo);
+    public ValueTask<RespostaHttp> IA(string url, string chave, string corpo, string? sessao = null) => _js.InvokeAsync<RespostaHttp>("qsmart.ia", url, chave, corpo, sessao);
     public ValueTask<RespostaHttp> Get(string url) => _js.InvokeAsync<RespostaHttp>("qsmart.get", url);
     public ValueTask<RespostaHttp> Req(string url, string metodo, Dictionary<string, string>? cab, string? corpo, int ms = 30000) => _js.InvokeAsync<RespostaHttp>("qsmart.req", url, metodo, cab ?? new(), corpo, ms);
     public ValueTask<string> Imagem(byte[] dados, int max) => _js.InvokeAsync<string>("qsmart.imagem", dados, max);

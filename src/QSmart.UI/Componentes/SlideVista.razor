@@ -154,6 +154,6 @@
     }
 
     // o HTML vem do editor (já limpo no navegador) ou de um .pptx (montado por nós); ainda assim tiro qualquer coisa perigosa
-    static readonly System.Text.RegularExpressions.Regex Perigo = new(@"<\s*/?\s*(script|style|iframe|object|embed|link|meta)[^>]*>|\son\w+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)|javascript:", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    static readonly System.Text.RegularExpressions.Regex Perigo = new(@"<\s*/?\s*(script|style|iframe|object|embed|link|meta|svg|math|base|form|frame|frameset|template)\b[^>]*>|[\s/""']on\w+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)|(java|vb)script\s*:|data\s*:\s*text/html|srcdoc\s*=", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
     static string Limpo(string html) => Perigo.Replace(html ?? "", "");
 }
