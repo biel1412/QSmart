@@ -10,6 +10,7 @@ public static class Registro
         s.AddScoped<Dados>();
         s.AddScoped<Janelas>();
         s.AddScoped<Estado>();
+        s.AddScoped<Talent.ArmazenamentoService>();
         return s;
     }
 }

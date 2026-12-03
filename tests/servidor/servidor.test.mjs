@@ -126,3 +126,41 @@ test("Site de fora (outra origem) não recebe liberação de CORS", async () => 
   const r = await worker.fetch(new Request("http://teste/api/entrar", { method: "OPTIONS", headers: { Origin: "https://site-malicioso.com" } }), env, { waitUntil() { } });
   assert.notEqual(r.headers.get("Access-Control-Allow-Origin"), "https://site-malicioso.com");
 });
+
+test("Smart Talent: cada pessoa só vê os próprios painéis, e tudo fica cifrado", async () => {
+  const { c, db } = await preparar(["ana.admin", "bia.lider", "caio.lider"]);
+  const [bia, caio] = [await c.entrar("bia.lider"), await c.entrar("caio.lider")];
+  const doc = JSON.stringify([{ Nome: "Maria Souza", Volume: 3410 }]);
+  assert.equal((await c.api("POST", "talent", { token: bia, corpo: { chave: "insimatch.colaboradores", dados: doc } })).status, 200);
+  const minha = (await c.api("GET", "talent", { token: bia })).dados.docs;
+  assert.equal(minha["insimatch.colaboradores"], doc);
+  const dele = (await c.api("GET", "talent", { token: caio })).dados.docs;
+  assert.deepEqual(dele, {});
+  const bruto = db.prepare("SELECT dados FROM talent").all().map(x => x.dados).join(" ");
+  assert.ok(!bruto.includes("Maria"), "o conteúdo não pode aparecer aberto no banco");
+});
+
+test("Smart Talent: imagens só voltam para o dono, e chaves estranhas são recusadas", async () => {
+  const { c } = await preparar(["ana.admin", "bia.lider", "caio.lider"]);
+  const [bia, caio] = [await c.entrar("bia.lider"), await c.entrar("caio.lider")];
+  const img = "data:image/png;base64,iVBORw0KGgo=";
+  assert.equal((await c.api("POST", "talent/img", { token: bia, corpo: { id: "abc123", dados: img } })).status, 200);
+  assert.equal((await c.api("GET", "talent/img?ids=abc123", { token: bia })).dados.imgs.abc123, img);
+  assert.deepEqual((await c.api("GET", "talent/img?ids=abc123", { token: caio })).dados.imgs, {});
+  assert.equal((await c.api("POST", "talent/img", { token: bia, corpo: { id: "x", dados: "javascript:alert(1)" } })).status, 400);
+  assert.equal((await c.api("POST", "talent", { token: bia, corpo: { chave: "../../etc", dados: "{}" } })).status, 400);
+  assert.equal((await c.api("POST", "talent", { token: bia, corpo: { chave: "img:roubada", dados: "{}" } })).status, 400);
+  // a lista de documentos não traz as imagens
+  assert.equal(Object.keys((await c.api("GET", "talent", { token: bia })).dados.docs).length, 0);
+  // apagar
+  assert.equal((await c.api("DELETE", "talent/img?id=abc123", { token: bia })).status, 200);
+  assert.deepEqual((await c.api("GET", "talent/img?ids=abc123", { token: bia })).dados.imgs, {});
+});
+
+test("Smart Talent: item grande demais é recusado sem gravar", async () => {
+  const { c } = await preparar(["ana.admin", "bia.lider"]);
+  const bia = await c.entrar("bia.lider");
+  const r = await c.api("POST", "talent", { token: bia, corpo: { chave: "grande", dados: "x".repeat(1_300_000) } });
+  assert.equal(r.status, 413);
+  assert.equal((await c.api("GET", "talent", { token: bia })).dados.docs.grande, undefined);
+});

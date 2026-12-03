@@ -40,6 +40,10 @@ jobs:
       - name: Testes do servidor (login, bloqueios, grupos, auditoria)
         run: node --test "tests/servidor/*.test.mjs"
 
+      # Smart Talent: refaz a proteção contra classes do QSmart com o mesmo nome (sempre em dia com o qsmart.css)
+      - name: Escudo de estilos do Smart Talent
+        run: python3 tools/talent-escudo.py
+
       - name: Ferramentas de WebAssembly (compilação AOT)
         run: dotnet workload install wasm-tools
 
@@ -56,7 +60,7 @@ jobs:
           sed -i "s|<base href=\"/\" />|<base href=\"${BASE}\" />|" publicado/wwwroot/index.html
           # versão no endereço do CSS e do JS: o navegador nunca mistura arquivo velho (em cache) com programa novo
           VER="${GITHUB_SHA::8}"
-          sed -i -E "s#(_content/QSmart\.UI/(css/qsmart\.css|js/qsmart\.js))\"#\1?v=${VER}\"#g" publicado/wwwroot/index.html
+          sed -i -E "s#(_content/QSmart\.UI/(css/qsmart\.css|js/qsmart\.js|talent/escudo\.css|talent/talent\.css|talent/insimatch\.js|talent/pptx\.js))\"#\1?v=${VER}\"#g" publicado/wwwroot/index.html
 
           # site atual (para manter a parte que não está sendo publicada agora)
           mkdir site atual

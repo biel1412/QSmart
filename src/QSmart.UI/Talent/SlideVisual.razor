@@ -1,0 +1,157 @@
+@* Um slide. O layout é escolhido pela plataforma conforme o conteúdo e as imagens (máx. 2). *@
+@{
+    var disposicao = SlidesRegras.Layout(S);
+    var linhas = SlidesRegras.Linhas(S.Texto);
+    var imagens = S.Imagens.Take(SlidesRegras.MaxImagens).ToList();
+    var campos = S.Campos.Where(c => !c.Oculto).ToList();
+    var temConteudo = linhas.Count > 0 || campos.Count > 0;
+    var semTitulo = string.IsNullOrWhiteSpace(S.Titulo) && string.IsNullOrWhiteSpace(S.Subtitulo);
+    var (classes, estilo) = TemasSlides.Visual(Deck, S);
+    var marca = Deck?.Marca;
+    var comMarca = marca is not null && marca.Mostrar(S, Numero);
+    var posMarca = comMarca ? marca!.Posicao : "";
+    var comRodape = Deck?.MostrarRodape != false;
+    // Capa: a primeira imagem vira fundo do slide
+    var capaImg = S.Estrutura == "capa" && imagens.Count > 0 && Imagens.TryGetValue(imagens[0].Id, out var srcCapa) ? srcCapa : null;
+    if (capaImg is not null) { imagens = new(); disposicao = "so-conteudo"; }
+}
+
+<section class="slide layout-@disposicao @(semTitulo ? "sem-titulo" : "") @(Ativo ? "ativo" : "") @classes @(capaImg is null ? "" : "capa-com-imagem") @(posMarca == "" ? "" : "marca-" + posMarca)" style="@estilo" aria-label="Slide @Numero">
+    @if (capaImg is not null)
+    {
+        <div class="slide-capa-fundo" style="background-image:url('@capaImg')"></div>
+    }
+    @if (posMarca is "topo-dir" or "topo-esq" or "fundo")
+    {
+        <MarcaVisual M="marca!" Classe="@($"mk-pos-{posMarca}")" />
+    }
+    @if (!semTitulo || posMarca == "acima")
+    {
+        <header class="slide-cab">
+            @if (posMarca == "acima")
+            {
+                <div class="mk-acima"><MarcaVisual M="marca!" /></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(S.Titulo))
+            {
+                <h2>@S.Titulo</h2>
+            }
+            @if (!string.IsNullOrWhiteSpace(S.Subtitulo))
+            {
+                <p>@S.Subtitulo</p>
+            }
+        </header>
+    }
+
+    <div class="slide-corpo">
+        @if (temConteudo)
+        {
+            <div class="slide-conteudo">
+                @if (linhas.Count > 0)
+                {
+                    <div class="slide-texto">
+                        @foreach (var bloco in Blocos(linhas))
+                        {
+                            if (bloco.Topicos)
+                            {
+                                <ul>
+                                    @foreach (var t in bloco.Itens)
+                                    {
+                                        <li>@t</li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                foreach (var t in bloco.Itens)
+                                {
+                                    <p>@t</p>
+                                }
+                            }
+                        }
+                    </div>
+                }
+                @if (campos.Count > 0)
+                {
+                    <div class="slide-campos n-@Math.Min(campos.Count, 4)">
+                        @foreach (var c in campos)
+                        {
+                            <CampoVisual @key="c.Id" C="c" />
+                        }
+                    </div>
+                }
+            </div>
+        }
+
+        @if (imagens.Count > 0)
+        {
+            <div class="slide-imagens n-@imagens.Count">
+                @foreach (var img in imagens)
+                {
+                    <figure class="@(img.Inteira ? "inteira" : "cobrir") @(img.Paisagem ? "pais" : "retrato")">
+                        @if (Imagens.TryGetValue(img.Id, out var src))
+                        {
+                            <img src="@src" alt="@img.Legenda" />
+                        }
+                        else
+                        {
+                            <div class="slide-img-carregando">Carregando imagem…</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(img.Legenda))
+                        {
+                            <figcaption>@img.Legenda</figcaption>
+                        }
+                    </figure>
+                }
+            </div>
+        }
+
+        @if (!temConteudo && imagens.Count == 0 && capaImg is null && S.Estrutura is not ("capa" or "secao"))
+        {
+            <div class="slide-vazio">Slide vazio. Adicione título, texto, campos ou imagens no editor.</div>
+        }
+    </div>
+
+    @if (comRodape || (comMarca && marca!.Rodape))
+    {
+        <footer class="slide-rodape">
+            <span class="rod-lado">
+                @if (posMarca == "inf-esq") { <MarcaVisual M="marca!" /> }
+                @if (comRodape) { <span>@Rodape</span> }
+            </span>
+            @if (posMarca == "rodape")
+            {
+                <span class="rod-centro"><MarcaVisual M="marca!" /></span>
+            }
+            <span class="rod-lado rod-dir">
+                @if (comRodape) { <span>@Numero / @Total</span> }
+                @if (posMarca == "inf-dir") { <MarcaVisual M="marca!" /> }
+            </span>
+        </footer>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Slide S { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<string, string> Imagens { get; set; } = new Dictionary<string, string>();
+    [Parameter] public int Numero { get; set; } = 1;
+    [Parameter] public int Total { get; set; } = 1;
+    [Parameter] public string Rodape { get; set; } = "";
+    [Parameter] public bool Ativo { get; set; }
+    /// <summary>Apresentação (tema, fonte e rodapé).</summary>
+    [Parameter] public Apresentacao? Deck { get; set; }
+
+    private record Bloco(bool Topicos, List<string> Itens);
+
+    /// <summary>Agrupa linhas seguidas do mesmo tipo (tópicos viram uma lista).</summary>
+    private static List<Bloco> Blocos(List<(bool Topico, string Texto)> linhas)
+    {
+        var r = new List<Bloco>();
+        foreach (var (topico, texto) in linhas)
+        {
+            if (r.Count > 0 && r[^1].Topicos == topico) r[^1].Itens.Add(texto);
+            else r.Add(new Bloco(topico, new List<string> { texto }));
+        }
+        return r;
+    }
+}

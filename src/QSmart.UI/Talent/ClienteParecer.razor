@@ -1,0 +1,10 @@
+@* Parecer do cliente *@
+<ParecerBloco Texto="@Cl.Parecer"
+              Status="AvaliacaoCliente.Geral(Cl)"
+              Assinatura="@(string.IsNullOrWhiteSpace(Cl.Nome) ? "Smart Talent" : Cl.Nome)"
+              Periodo="@Cl.Periodo" />
+
+@code {
+    [Parameter, EditorRequired] public Cliente Cl { get; set; } = default!;
+    [CascadingParameter] public ContextoPainel? Contexto { get; set; }
+}

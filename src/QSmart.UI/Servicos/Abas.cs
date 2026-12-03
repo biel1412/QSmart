@@ -70,6 +70,8 @@ public static class Abas
             "Apresentações como o PowerPoint: slides com temas, textos, imagens, formas, tabelas e gráficos, transições, animações e modo apresentação; abre e salva .pptx.", "smart-screen"),
         new("smartnote", "Smart Note", "Smart Note", "caderno", "Extensão",
             "Seus cadernos de anotações, como no OneNote: cadernos, páginas e subpáginas, texto formatado, listas de tarefas, tabelas e imagens coladas.", "smart-note"),
+        new("smarttalent", "Smart Talent", "Smart Talent", "talento", "Extensão",
+            "Painéis para apresentar resultados no Teams: resultado individual, painéis com metas, slides e fluxogramas, com relatório e modo apresentação.", "smart-talent"),
     };
 
     /// <summary>A ferramenta “mãe” de uma interna (para ligar/desligar e para o menu marcar o item certo).</summary>

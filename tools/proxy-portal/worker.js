@@ -12,6 +12,7 @@ const SESSAO_HORAS = 12;
 const INATIVO_MIN = 25;            // sem uso por esse tempo, a tela pede a senha de novo
 const AUDITORIA_DIAS = 180;        // o registro de auditoria guarda 6 meses
 const LIMITE_IP_FALHAS = 30, LIMITE_IP_MIN = 15;   // senhas erradas da mesma rede (todas as contas) antes de travar a rede
+const TALENT_MAX = 1_200_000;     // tamanho máximo de cada item do Smart Talent (texto JSON ou imagem em base64)
 const LIMITE_CADASTROS_HORA = 10;                   // cadastros novos da mesma rede por hora
 const MAX_FALHAS = 5, TRAVA_MIN = 10;
 
@@ -252,7 +253,7 @@ const LIMITES_USO = {
 const MODULO_TABELA = t =>
   /^(usuarios|sessoes|dias|uso|aparelhos)$/.test(t) ? "Contas e acessos" : t === "auditoria" ? "Registro de auditoria" : t.startsWith("oo_") ? "One a One" : t.startsWith("fe_") ? "Férias"
   : t === "dayoff" ? "Day off" : t.startsWith("chat_") ? "Chat" : t === "notificacoes" ? "Notificações" : t.startsWith("feed_") ? "Feed"
-  : t.startsWith("sn_") ? "Smart Note" : t === "downloads" ? "Downloads" : t === "kv" ? "Bases e configurações" : t === "uso_dia" ? "Medição de uso" : "Outros";
+  : t.startsWith("sn_") ? "Smart Note" : t === "talent" ? "Smart Talent" : t === "downloads" ? "Downloads" : t === "kv" ? "Bases e configurações" : t === "uso_dia" ? "Medição de uso" : "Outros";
 
 async function painelUso(env) {
   await gravarUso(env.DB);   // manda o que está em memória antes de ler
@@ -1025,6 +1026,7 @@ async function api(req, env, url) {
         env.DB.prepare("DELETE FROM sn_paginas WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM sn_cadernos WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM sn_links WHERE usuario_id = ?").bind(b.id),
+        env.DB.prepare("DELETE FROM talent WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM notificacoes WHERE usuario_id = ? OR de_id = ?").bind(b.id, b.id),
         env.DB.prepare("DELETE FROM feed_curtidas WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM feed_comentarios WHERE usuario_id = ?").bind(b.id),
@@ -1409,6 +1411,58 @@ async function api(req, env, url) {
       await env.DB.prepare("DELETE FROM fe_pessoas WHERE id = ?").bind(id).run();
       return json({ ok: true });
     }
+  }
+
+  // ---------- Smart Talent: painéis, slides e fluxogramas de cada usuário (só o dono vê, tudo cifrado) ----------
+  // Cada "chave" guarda um documento JSON (lista de colaboradores, abas, uma apresentação…).
+  // Imagens dos slides ficam como chaves "img:<id>" e só são lidas quando pedidas.
+  if (rota.startsWith("talent")) {
+    const chaveOk = k => typeof k === "string" && /^[A-Za-z0-9._:\-]{1,120}$/.test(k);
+    if (rota === "talent" && m === "GET") {
+      const r = await env.DB.prepare("SELECT chave, dados FROM talent WHERE usuario_id = ? AND chave NOT LIKE 'img:%'").bind(u.id).all();
+      const docs = {};
+      for (const x of r.results || []) docs[x.chave] = await decifrar(env, x.dados);
+      return json({ docs });
+    }
+    if (rota === "talent" && m === "POST") {
+      const b = await corpo(req);
+      if (!chaveOk(b.chave) || b.chave.startsWith("img:")) return erro("Chave inválida.");
+      if (typeof b.dados !== "string") return erro("Conteúdo inválido.");
+      if (b.dados.length > TALENT_MAX) return erro("Conteúdo grande demais para salvar (limite de 1,2 MB por item).", 413);
+      await env.DB.prepare("INSERT INTO talent (usuario_id, chave, dados, atualizado_em) VALUES (?, ?, ?, ?) ON CONFLICT(usuario_id, chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em")
+        .bind(u.id, b.chave, await cifrar(env, b.dados), agora()).run();
+      return json({ ok: true });
+    }
+    if (rota === "talent" && m === "DELETE") {
+      const k = url.searchParams.get("chave") || "";
+      if (!chaveOk(k)) return erro("Chave inválida.");
+      await env.DB.prepare("DELETE FROM talent WHERE usuario_id = ? AND chave = ?").bind(u.id, k).run();
+      return json({ ok: true });
+    }
+    if (rota === "talent/img" && m === "GET") {
+      const ids = (url.searchParams.get("ids") || "").split(",").filter(chaveOk).slice(0, 60);
+      const imgs = {};
+      for (const id of ids) {
+        const x = await env.DB.prepare("SELECT dados FROM talent WHERE usuario_id = ? AND chave = ?").bind(u.id, "img:" + id).first();
+        if (x) imgs[id] = await decifrar(env, x.dados);
+      }
+      return json({ imgs });
+    }
+    if (rota === "talent/img" && m === "POST") {
+      const b = await corpo(req);
+      if (!chaveOk(b.id) || typeof b.dados !== "string" || !b.dados.startsWith("data:image/")) return erro("Imagem inválida.");
+      if (b.dados.length > TALENT_MAX) return erro("Imagem grande demais (limite de 1,2 MB).", 413);
+      await env.DB.prepare("INSERT INTO talent (usuario_id, chave, dados, atualizado_em) VALUES (?, ?, ?, ?) ON CONFLICT(usuario_id, chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em")
+        .bind(u.id, "img:" + b.id, await cifrar(env, b.dados), agora()).run();
+      return json({ ok: true });
+    }
+    if (rota === "talent/img" && m === "DELETE") {
+      const id = url.searchParams.get("id") || "";
+      if (!chaveOk(id)) return erro("Imagem inválida.");
+      await env.DB.prepare("DELETE FROM talent WHERE usuario_id = ? AND chave = ?").bind(u.id, "img:" + id).run();
+      return json({ ok: true });
+    }
+    return erro("Caminho inválido", 404);
   }
 
   // ---------- Smart Note: cadernos e páginas de cada usuário (só o dono vê) ----------

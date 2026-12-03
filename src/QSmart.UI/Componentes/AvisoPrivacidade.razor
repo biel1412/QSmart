@@ -24,6 +24,7 @@
                         <li><b>Senha e código de recuperação:</b> só embaralhados (hash). Ninguém consegue lê-los, nem o administrador.</li>
                         <li><b>Equipes:</b> nome, admissão e nascimento dos colaboradores, registros do One a One, férias e day off, cadastrados pelas lideranças e coordenações.</li>
                         <li><b>O que você escreve:</b> mensagens, grupos, Smart Notes e publicações do feed.</li>
+                        <li><b>Smart Talent:</b> os painéis que você monta, como volume, metas, qualidade e parecer de cada colaborador, além de slides e fluxogramas.</li>
                     </ul>
                 </section>
 
@@ -57,6 +58,7 @@
                         <li>Cada pessoa vê o que o seu papel permite: a liderança vê a própria equipe, e a coordenação vê as equipes dela.</li>
                         <li>O administrador aprova acessos e pode “ver como” outra pessoa para dar suporte, só para leitura. Isso fica registrado.</li>
                         <li>Mensagens de grupo: só quem está no grupo.</li>
+                        <li>Painéis do Smart Talent: só quem os criou.</li>
                     </ul>
                 </section>
 
@@ -97,9 +99,9 @@
 </div>
 
 @code {
-    public const string Atualizado = "30/11/2026";
+    public const string Atualizado = "03/12/2026";
     /// <summary>Versão do texto: se mudar algo importante, troque aqui e todos verão o aviso de novo.</summary>
-    public const string Versao = "2026-11-30";
+    public const string Versao = "2026-12-03";
 
     /// <summary>Mostrado depois do login: precisa clicar em "Li e entendi" (não fecha clicando fora).</summary>
     [Parameter] public bool PedirCiente { get; set; }

@@ -1,7 +1,7 @@
 @page "/pacote-smart"
 @inherits PaginaBase
 
-<Pagina Titulo="Pacote Smart" Grupo="@A.Grupo" Sub="Textos, planilhas e cadernos no próprio QSmart. Escolha um aplicativo para começar.">
+<Pagina Titulo="Pacote Smart" Grupo="@A.Grupo" Sub="Textos, planilhas, cadernos e painéis de resultados no próprio QSmart. Escolha um aplicativo para começar.">
     <ChildContent>
         <div class="pk">
             @foreach (var (ap, cor, cor2, rotulo, itens, onde) in Apps)
@@ -34,5 +34,6 @@
         ("smartmath", "#059669", "#34D399", "Planilhas", new[] { "Fórmulas em português: SOMA, SE, PROCV…", "Várias abas, formatação, filtro e ordenar", "Gráficos de barra, linha e pizza", "Abre e salva .xlsx do Excel" }, "arquivo"),
         ("smartscreen", "#EA580C", "#FB923C", "Apresentações", new[] { "Temas e layouts prontos, formas e imagens", "Tabelas e gráficos dentro do slide", "Transições, animações e modo apresentador", "Abre e salva .pptx do PowerPoint" }, "arquivo"),
         ("smartnote", "#7C3AED", "#C084FC", "Cadernos", new[] { "Cadernos, páginas e subpáginas", "Imagens coladas e listas de tarefas", "Compartilha com a equipe ou por link", "O Mr. Smart IA responde com base neles" }, "conta"),
+        ("smarttalent", "#DB2777", "#F472B6", "Resultados", new[] { "Resultado individual com metas Pro e Premium", "Painéis com campos, metas, gráficos e parecer", "Slides e fluxogramas para o Teams", "Modo apresentação, cores, fundos e relatório" }, "conta"),
     };
 }
