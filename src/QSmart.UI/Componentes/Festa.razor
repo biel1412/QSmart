@@ -53,7 +53,7 @@
         <div class="fx-saudacao fx-s-@E.Festa" role="status">
             <span class="fx-s-emoji">@Emoji</span>
             <div><b>@Titulo</b><small>@Frase</small></div>
-            <button class="fx-s-bt" @onclick="E.AlternarEnfeites" title="Só para você: as cores continuam, as animações param">@(E.Enfeites ? "Pausar animações" : "Ligar animações")</button>
+            @if (E.PodePausarEnfeites) { <button class="fx-s-bt" @onclick="E.AlternarEnfeites" title="Só para você: as cores continuam, as animações param">@(E.Enfeites ? "Pausar animações" : "Ligar animações")</button> }
             <button class="fx-s-x" @onclick="Fechar" title="Fechar"><Icone Nome="x" Tamanho="14" /></button>
         </div>
     }

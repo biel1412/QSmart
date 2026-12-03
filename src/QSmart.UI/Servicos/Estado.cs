@@ -520,8 +520,11 @@ public sealed class Estado
 
     // ---------------- tema sazonal (vale para todos; o administrador escolhe em Perfil) ----------------
     public string Festa = "", FestaAte = "", FestaPor = "", FestaEm = "";
-    /// <summary>Preferência de cada pessoa: enfeites animados (neve, ovos, fogos) ligados ou pausados.</summary>
-    public bool Enfeites = true;
+    /// <summary>Enfeites animados (neve, ovos, fogos) ligados ou pausados. Só o administrador pode pausar;
+    /// para as outras pessoas as animações ficam sempre ligadas (mesmo que tenham pausado antes).</summary>
+    bool _enfeites = true;
+    public bool Enfeites => _enfeites || Conta.Perfil?.Admin != true;
+    public bool PodePausarEnfeites => Conta.Perfil?.Admin == true;
     public bool SaudacaoFechada;
     public async Task CarregarFesta()
     {
@@ -546,7 +549,8 @@ public sealed class Estado
     }
     public async Task AlternarEnfeites()
     {
-        Enfeites = !Enfeites;
+        if (!PodePausarEnfeites) return;
+        _enfeites = !_enfeites;
         await Nav.LsSet("qsmart.enfeites", Enfeites ? "on" : "off");
         await Nav.Festa(Festa, Enfeites);
         Notificar();
@@ -769,7 +773,7 @@ public sealed class Estado
         Historico = await Dados.CarregarHistorico();
         CarregarPareceres(await Dados.CarregarPareceres());
         await Nav.Tema(Prefs.Tema);
-        try { Enfeites = await Nav.LsGet("qsmart.enfeites") != "off"; } catch { }
+        try { _enfeites = await Nav.LsGet("qsmart.enfeites") != "off"; } catch { }
         _ = CarregarFesta();
         await CarregarCoordenacao();
         Iniciado = true;
