@@ -957,7 +957,7 @@ async function api(req, env, url, ctx) {
       const alvo = await env.DB.prepare("SELECT * FROM usuarios WHERE id = ?").bind(b.id).first();
       if (!alvo) return erro("Usuário não encontrado.", 404);
       if (alvo.id === u.id && ((b.papel && b.papel !== "admin") || (b.status && b.status !== "ativo"))) return erro("Você não pode tirar o seu próprio acesso de administrador.");
-      const papel = ["admin", "coordenador", "lideranca", "usuario"].includes(b.papel) ? b.papel : alvo.papel;
+      const papel = ["admin", "coordenador", "lideranca", "inspetor", "usuario"].includes(b.papel) ? b.papel : alvo.papel;
       const status = ["ativo", "pendente", "bloqueado"].includes(b.status) ? b.status : alvo.status;
       const lideranca = typeof b.lideranca === "string" ? b.lideranca.trim().slice(0, 80) : alvo.lideranca;
       await env.DB.prepare("UPDATE usuarios SET papel = ?, status = ?, lideranca = ? WHERE id = ?").bind(papel, status, lideranca, alvo.id).run();

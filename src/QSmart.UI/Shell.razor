@@ -391,7 +391,7 @@ else if (E.Iniciado && E.Conta.Logado && _avisoPriv) { <AvisoPrivacidade PedirCi
         _ref?.Dispose();
     }
 
-    static string NomePapel(string p) => p switch { "admin" => "administrador", "coordenador" => "coordenador", "lideranca" => "liderança", _ => "usuário" };
+    static string NomePapel(string p) => p switch { "admin" => "administrador", "coordenador" => "coordenador", "lideranca" => "liderança", "inspetor" => "inspetor", _ => "usuário" };
 
     async Task VoltarAdmin()
     {

@@ -810,9 +810,12 @@ public sealed class Estado
         var grupo = Abas.Por(Abas.PaiDe(chave) ?? chave)?.Grupo;
         // papel Usuário: só Inspeção, Conformidade, Extensão e Ferramentas
         if (Conta.Perfil?.Papel is "usuario" or "" or null && Conta.Perfil != null) return grupo is null || GruposUsuario.Contains(grupo);
+        // papel Inspetor: Decisões, Inspeção, Extensão (Pacote Smart), Relacionamento e Ferramentas
+        if (Conta.Perfil?.Papel == "inspetor") return grupo is null || GruposInspetor.Contains(grupo);
         return grupo != "Coordenação" || Conta.Perfil?.Coordenacao == true;
     }
     public static readonly HashSet<string> GruposUsuario = new() { "Inspeção", "Conformidade", "Extensão", "Ferramentas" };
+    public static readonly HashSet<string> GruposInspetor = new() { "Decisões", "Inspeção", "Extensão", "Relacionamento e cooperativas", "Ferramentas" };
 
     public async Task SalvarPrefs()
     {

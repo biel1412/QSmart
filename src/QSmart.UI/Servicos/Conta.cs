@@ -24,7 +24,7 @@ public sealed class PerfilConta
     public bool Coordenacao => Papel is "admin" or "coordenador";
     public bool TemOO => Coordenacao;
     public string PapelNome => NomePapel(Papel);
-    public static string NomePapel(string p) => p switch { "admin" => "Administrador", "coordenador" => "Coordenador", "lideranca" => "Liderança", _ => "Usuário" };
+    public static string NomePapel(string p) => p switch { "admin" => "Administrador", "coordenador" => "Coordenador", "lideranca" => "Liderança", "inspetor" => "Inspetor", _ => "Usuário" };
 }
 
 public sealed class UsuarioAdmin

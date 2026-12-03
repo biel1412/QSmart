@@ -333,7 +333,7 @@
 
     RenderFragment Avatar(string foto, string nome, string cls) => @<span class="fd-av @cls" style="background:@CorNome(nome)">@if (foto != "") { <img src="@foto" alt="" /> } else { @Iniciais(nome) }</span>;
 
-    static string Papel(string p) => p switch { "admin" => "Administrador", "coordenador" => "Coordenação", "lideranca" => "Liderança", _ => "QSmart" };
+    static string Papel(string p) => p switch { "admin" => "Administrador", "coordenador" => "Coordenação", "lideranca" => "Liderança", "inspetor" => "Inspeção", _ => "QSmart" };
 
     static DateTime? Dt(string iso) => DateTime.TryParse(iso, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d.ToLocalTime() : null;
     public static string Quando(string iso)

@@ -220,3 +220,11 @@ test("Pacote Smart: avisa 3 dias antes e apaga 30 dias depois da última ediçã
   await c.api("GET", "talent/prazo", { token: bia });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM talent").get().n, 0);
 });
+
+test("Papel Inspetor: o administrador consegue dar, e papel inventado é ignorado", async () => {
+  const { c, adm, ids, db } = await preparar(["ana.admin", "bia.lider"]);
+  assert.equal((await c.api("POST", "admin/usuario", { token: adm, corpo: { id: ids["bia.lider"], papel: "inspetor" } })).status, 200);
+  assert.equal(db.prepare("SELECT papel FROM usuarios WHERE usuario = 'bia.lider'").get().papel, "inspetor");
+  await c.api("POST", "admin/usuario", { token: adm, corpo: { id: ids["bia.lider"], papel: "dono-do-mundo" } });
+  assert.equal(db.prepare("SELECT papel FROM usuarios WHERE usuario = 'bia.lider'").get().papel, "inspetor");
+});

@@ -342,7 +342,7 @@
                             <div class="pf-eq-lin @u.Status">
                                 <div><b>@u.Nome @u.Sobrenome</b><small>@("@" + u.Usuario)@(u.Ultimo_acesso is { Length: > 9 } ua ? " · último acesso " + Dia(ua) : " · nunca entrou")</small></div>
                                 <select class="campo" value="@u.Papel" disabled="@eu" @onchange="e => MudarPapel(u, e.Value?.ToString())">
-                                    <option value="usuario">Usuário</option><option value="lideranca">Liderança</option>
+                                    <option value="usuario">Usuário</option><option value="inspetor">Inspetor</option><option value="lideranca">Liderança</option>
                                     <option value="coordenador">Coordenador</option><option value="admin">Administrador</option>
                                 </select>
                                 <div class="pf-eqs">
