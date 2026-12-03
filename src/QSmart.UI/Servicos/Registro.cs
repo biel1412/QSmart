@@ -11,6 +11,7 @@ public static class Registro
         s.AddScoped<Janelas>();
         s.AddScoped<Estado>();
         s.AddScoped<Talent.ArmazenamentoService>();
+        s.AddScoped(_ => new Talent.GeminiService(new HttpClient()));
         return s;
     }
 }

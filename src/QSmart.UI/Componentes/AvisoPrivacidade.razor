@@ -69,6 +69,7 @@
                     <h3>Serviços de fora</h3>
                     <ul>
                         <li><b>Mr. Smart:</b> o texto que você envia vai para um serviço de inteligência artificial (Groq) para gerar a resposta. <b>Não coloque CPF, número de conta ou dados de cooperados</b> nas perguntas.</li>
+                        <li><b>Smart Talent · Gerar com IA:</b> a planilha, a imagem ou o PDF que você enviar vai para o Google Gemini, com a chave que você mesmo configurar. A chave fica só no seu navegador, criptografada. Não envie CPF, conta ou dados de cooperados.</li>
                         <li><b>Portal da Transparência:</b> as consultas vão para a base pública do governo federal.</li>
                     </ul>
                 </section>
@@ -103,7 +104,7 @@
 @code {
     public const string Atualizado = "03/12/2026";
     /// <summary>Versão do texto: se mudar algo importante, troque aqui e todos verão o aviso de novo.</summary>
-    public const string Versao = "2026-12-03.2";
+    public const string Versao = "2026-12-03.3";
 
     /// <summary>Mostrado depois do login: precisa clicar em "Li e entendi" (não fecha clicando fora).</summary>
     [Parameter] public bool PedirCiente { get; set; }

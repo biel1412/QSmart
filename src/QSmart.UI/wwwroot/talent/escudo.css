@@ -21,6 +21,7 @@
 :where(.tl) .rodape .fonte i { font-style: revert; color: revert; font-size: revert; }
 :where(.tl) .rodape .fonte i.on { color: revert; }
 :where(.tl) .rodape b { color: revert; font-weight: revert; }
+:where(.tl) .pagina { display: revert; flex-direction: revert; min-height: revert; }
 :where(.tl) .kpi { position: revert; min-width: revert; padding: revert; border-right: revert; border-bottom: revert; margin: revert; background: revert; transition: revert; }
 :where(.tl) .kpi:hover { background: revert; }
 :where(.tl) .painel { background: revert; border: revert; border-radius: revert; box-shadow: revert; display: revert; flex-direction: revert; min-width: revert; padding: revert; }
@@ -71,6 +72,10 @@
 :where(.tl) .t.g { color: revert; }
 :where(.tl) .t.a { color: revert; }
 :where(.tl) .t.r { color: revert; }
+:where(.tl) .ia-erro { display: revert; gap: revert; align-items: revert; padding: revert; margin-bottom: revert; border-radius: revert; color: revert; background: revert; border: revert; }
+:where(.tl) .ia-erro div { display: revert; flex-direction: revert; gap: revert; }
+:where(.tl) .ia-erro b { color: revert; }
+:where(.tl) .ia-erro span { color: revert; font-size: revert; }
 :where(.tl) .inicio { position: revert; isolation: revert; }
 :where(.tl) .principal { position: revert; }
 :where(.tl) .topo-dir { position: revert; right: revert; top: revert; z-index: revert; display: revert; align-items: revert; gap: revert; }

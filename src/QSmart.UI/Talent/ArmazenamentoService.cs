@@ -175,6 +175,27 @@ public sealed class ArmazenamentoService(IJSRuntime js, Estado e) : IAsyncDispos
         return n;
     }
 
+    // ---------- chave da IA (Gemini): só neste navegador, no cofre cifrado do QSmart, separada por pessoa ----------
+
+    string ChaveIA => "talent.gemini." + (e.Conta.Perfil?.Usuario ?? "");
+
+    public async Task<ConfigIA> ConfigIA()
+    {
+        try
+        {
+            var b = await e.Nav.CofreLer(ChaveIA);
+            if (b is { Length: > 0 }) return JsonSerializer.Deserialize<ConfigIA>(Encoding.UTF8.GetString(b), Json) ?? new ConfigIA();
+        }
+        catch { }
+        return new ConfigIA();
+    }
+
+    public async Task SalvarConfigIA(ConfigIA c)
+    {
+        if (string.IsNullOrWhiteSpace(c.Chave)) { await e.Nav.CofreApagar(ChaveIA); return; }
+        await e.Nav.CofreGravar(ChaveIA, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(c, Json)));
+    }
+
     // ---------- preferências de tela (navegador) ----------
 
     public async Task<string?> LerTextoAsync(string chave) => await js.InvokeAsync<string?>("insimatch.ler", chave);

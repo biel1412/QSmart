@@ -21,6 +21,7 @@
                 <Interruptor Texto="Modelo de apresentação" Dica="Cartões, Placar, Foco…" @bind-Valor="C.MostrarModelo" />
                 <Interruptor Texto="Gerar relatório" Dica="Relatório para imprimir, salvar em PDF ou baixar" @bind-Valor="C.MostrarRelatorio" />
                 <Interruptor Texto="Tela cheia" @bind-Valor="C.MostrarTelaCheia" />
+                <Interruptor Texto="Gerar com IA" Dica="Monta painéis, slides ou fluxogramas a partir de uma planilha ou PDF (Google Gemini)" @bind-Valor="C.MostrarIA" />
             </div>
 
             <div class="form-grupo">Abas fixas</div>
@@ -40,6 +41,35 @@
                 <Interruptor Texto="Botão “+ Nova” aba" Dica="Criar abas personalizadas" @bind-Valor="C.MostrarNovaAba" />
                 <Interruptor Texto="Troca de abas no modo apresentação" Dica="Seletor de abas no topo durante a apresentação" @bind-Valor="C.MostrarTrocaAbasApresentacao" />
             </div>
+
+            <div class="form-grupo">IA · Google Gemini</div>
+            <div class="admin-status">
+                <span class="campo-st @(TemChave ? "st-excelente" : "st-atencao")"></span>
+                <span>@(TemChave ? $"Chave configurada neste navegador · modelo {(string.IsNullOrEmpty(Ia.Modelo) ? "automático" : Ia.Modelo)}" : "Nenhuma chave configurada: “Gerar com IA” precisa de uma")</span>
+            </div>
+            <label>Chave da API do Gemini
+                <span class="campo-com-botao">
+                    <input type="@(MostrarChave ? "text" : "password")" @bind="ChaveDigitada" @bind:event="oninput" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+                    <button class="btn" title="Mostrar/ocultar" @onclick="() => { MostrarChave = !MostrarChave; }">@(MostrarChave ? "Ocultar" : "Mostrar")</button>
+                </span>
+            </label>
+            <label>Modelo
+                <select @bind="ModeloEscolhido">
+                    <option value="">Automático (melhor modelo disponível)</option>
+                    @foreach (var (id, nome) in Modelos) { <option value="@id">@nome (@id)</option> }
+                    @if (!string.IsNullOrEmpty(ModeloEscolhido) && !Modelos.Any(m => m.Id == ModeloEscolhido)) { <option value="@ModeloEscolhido">@ModeloEscolhido</option> }
+                </select>
+            </label>
+            @if (MsgIA != "") { <div class="admin-ok">@MsgIA</div> }
+            @if (ErroIA != "") { <div class="aviso ia-erro">@ErroIA</div> }
+            <div class="cfg-dados">
+                <button class="btn" disabled="@OcupadoIA" @onclick="TestarIA">@if (OcupadoIA) { <span class="ia-girando"></span> } Testar chave e carregar modelos</button>
+                <button class="btn" disabled="@OcupadoIA" @onclick="SalvarIA">Salvar chave</button>
+                @if (TemChave) { <button class="btn" disabled="@OcupadoIA" @onclick="RemoverIA">Remover chave</button> }
+            </div>
+            <p class="dica">Crie uma chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+                A chave fica guardada só neste navegador, criptografada, e só para a sua conta; em outro computador, configure de novo.
+                O conteúdo da planilha ou do PDF que você enviar vai para o Google Gemini para gerar o resultado: não envie CPF, conta ou dados de cooperados.</p>
 
             <div class="form-grupo">Seus dados</div>
             <p class="dica">Painéis, slides, fluxogramas e imagens ficam salvos na sua conta do QSmart, criptografados, e só você vê.
@@ -86,7 +116,50 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try { Ia = await Armazenamento.ConfigIA(); ChaveDigitada = Ia.Chave; ModeloEscolhido = Ia.Modelo; } catch { }
         try { (_expira, _dias) = await Armazenamento.Prazo(); } catch { }
+    }
+
+    // ---------- chave do Gemini ----------
+    [Inject] private GeminiService Gemini { get; set; } = default!;
+    private ConfigIA Ia = new();
+    private string ChaveDigitada = "", ModeloEscolhido = "", MsgIA = "", ErroIA = "";
+    private bool MostrarChave, OcupadoIA;
+    private List<(string Id, string Nome)> Modelos = new();
+    private bool TemChave => !string.IsNullOrWhiteSpace(Ia.Chave);
+
+    private async Task TestarIA()
+    {
+        MsgIA = ErroIA = "";
+        if (string.IsNullOrWhiteSpace(ChaveDigitada)) { ErroIA = "Cole a chave do Gemini primeiro."; return; }
+        OcupadoIA = true;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            Modelos = await Gemini.ListarModelosAsync(ChaveDigitada.Trim(), cts.Token);
+            var resposta = await Gemini.TestarAsync(ChaveDigitada.Trim(), ModeloEscolhido, cts.Token);
+            MsgIA = $"✓ Chave funcionando. {Modelos.Count} modelo(s) disponível(is). Resposta do teste: “{resposta}”. Clique em Salvar chave para usar.";
+        }
+        catch (IAErro ex) { ErroIA = ex.Message; }
+        catch (OperationCanceledException) { ErroIA = "O Gemini demorou demais para responder. Tente de novo."; }
+        catch (Exception ex) { ErroIA = "Falha no teste: " + ex.Message; }
+        finally { OcupadoIA = false; }
+    }
+
+    private async Task SalvarIA()
+    {
+        MsgIA = ErroIA = "";
+        if (string.IsNullOrWhiteSpace(ChaveDigitada)) { ErroIA = "Cole a chave do Gemini primeiro."; return; }
+        Ia = new ConfigIA { Chave = ChaveDigitada.Trim(), Modelo = ModeloEscolhido };
+        await Armazenamento.SalvarConfigIA(Ia);
+        MsgIA = "✓ Chave salva. “Gerar com IA” já pode ser usado neste navegador.";
+    }
+
+    private async Task RemoverIA()
+    {
+        Ia = new ConfigIA(); ChaveDigitada = ""; ModeloEscolhido = "";
+        await Armazenamento.SalvarConfigIA(Ia);
+        MsgIA = "Chave removida deste navegador."; ErroIA = "";
     }
 
     private async Task BaixarTudo()

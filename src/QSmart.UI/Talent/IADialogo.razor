@@ -1,0 +1,539 @@
+@* Gerar com IA: lê uma planilha (ou a tela atual) e o Gemini monta um painel ou slides no formato da plataforma *@
+@implements IDisposable
+@inject ArmazenamentoService Armazenamento
+@inject GeminiService Gemini
+@inject IJSRuntime JS
+
+@if (!Carregado)
+{
+}
+else if (!TemChave)
+{
+    <div class="dialogo-fundo" @onclick="Fechar">
+        <div class="dialogo dialogo-ia-bloqueio" role="alertdialog" aria-modal="true" aria-labelledby="ia-bloq-titulo" @onclick:stopPropagation="true">
+            <div class="ia-bloq-ico">🔑</div>
+            <h2 id="ia-bloq-titulo">Configure a chave da IA</h2>
+            <p>Para usar o Gerar com IA, cole a sua chave do Google Gemini em <strong>Configurações</strong> (engrenagem no menu do Smart Talent), na seção “IA · Google Gemini”.</p>
+            <button class="btn primario" @onclick="Fechar">Entendi</button>
+        </div>
+    </div>
+}
+else
+{
+<div class="dialogo-fundo" @onclick="FecharSeLivre">
+    <div class="dialogo dialogo-ia" role="dialog" aria-modal="true" aria-labelledby="ia-titulo" @onclick:stopPropagation="true">
+        <div class="dialogo-topo">
+            <div class="dialogo-previa ia-previa"><IconeSvg Id="raio" /></div>
+            <div>
+                <h2 id="ia-titulo">Gerar com IA</h2>
+                <p>A IA lê os dados e monta uma nova aba no formato da plataforma (ou uma planilha Excel para baixar). Nada do que já existe é alterado.</p>
+            </div>
+            <button class="dialogo-x" title="Fechar" disabled="@Gerando" @onclick="Fechar">✕</button>
+        </div>
+
+        <div class="form">
+            @* ---------- Fonte dos dados ---------- *@
+            <div class="form-grupo">1. De onde vêm os dados</div>
+            <div class="opcoes-inicio quatro">
+                <button class="opcao-inicio @(Fonte == "planilha" ? "sel" : "")" @onclick='() => { Fonte = "planilha"; Erro = ""; }'>
+                    <span class="opcao-ico"><IconeSvg Id="documento" /></span>
+                    <strong>Planilha</strong>
+                    <span>Envie um arquivo .xlsx ou .csv.</span>
+                </button>
+                <button class="opcao-inicio @(Fonte == "imagem" ? "sel" : "")" @onclick='() => { Fonte = "imagem"; Erro = ""; }'>
+                    <span class="opcao-ico">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>
+                    </span>
+                    <strong>Imagem / print</strong>
+                    <span>Envie ou cole (Ctrl+V) prints de tela, relatórios ou fotos.</span>
+                </button>
+                <button class="opcao-inicio @(Fonte == "pdf" ? "sel" : "")" @onclick='() => { Fonte = "pdf"; Erro = ""; }'>
+                    <span class="opcao-ico">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M8.5 13.5h1.2a1.2 1.2 0 0 0 0-2.4H8.5V16M13 11.1V16h1a2 2 0 0 0 2-2v-.9a2 2 0 0 0-2-2z" /></svg>
+                    </span>
+                    <strong>PDF</strong>
+                    <span>Relatórios, extratos ou apresentações em .pdf.</span>
+                </button>
+                <button class="opcao-inicio @(Fonte == "texto" ? "sel" : "")" @onclick='() => { Fonte = "texto"; Erro = ""; }'>
+                    <span class="opcao-ico">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></svg>
+                    </span>
+                    <strong>Só texto</strong>
+                    <span>Sem arquivo: descreva o que quer nas instruções.</span>
+                </button>
+            </div>
+
+            @if (Fonte == "texto")
+            {
+                <p class="dica">Sem arquivo: descreva em “Instruções para a IA” o que ela deve montar. Se informar números, ela usa; se não, monta a estrutura com os valores em branco para você preencher.</p>
+            }
+
+            @if (Fonte == "planilha")
+            {
+                <label class="btn arquivo ia-arquivo @(Lendo ? "carregando" : "")">
+                    @(Lendo ? "Lendo planilha…" : Abas.Count > 0 ? $"Trocar arquivo ({NomeArquivo})" : "Escolher planilha (.xlsx ou .csv)")
+                    <InputFile OnChange="LerPlanilhaAsync" accept=".xlsx,.xlsm,.csv,.tsv,.txt" />
+                </label>
+                @if (Abas.Count > 0)
+                {
+                    var total = Abas.Sum(a => a.Linhas.Count);
+                    <div class="ia-planilha">
+                        <div class="ia-planilha-info">
+                            <strong>@NomeArquivo</strong>
+                            <span>@Abas.Count aba(s) · @total linha(s)@(Cortado ? " · grande: será resumida pelo início" : "")</span>
+                        </div>
+                        <div class="ia-tabela-rolagem">
+                            <table class="ia-tabela">
+                                @foreach (var linha in Abas[0].Linhas.Take(6))
+                                {
+                                    <tr>
+                                        @foreach (var cel in linha.Take(7))
+                                        {
+                                            <td>@cel</td>
+                                        }
+                                    </tr>
+                                }
+                            </table>
+                        </div>
+                        @if (Abas.Count > 1)
+                        {
+                            <small class="mudo">Prévia da aba “@Abas[0].Nome”. As outras abas também serão lidas: @string.Join(", ", Abas.Skip(1).Select(a => a.Nome)).</small>
+                        }
+                    </div>
+                }
+            }
+
+            @if (Fonte == "pdf")
+            {
+                <label class="btn arquivo ia-arquivo @(Lendo ? "carregando" : "")">
+                    @(Lendo ? "Lendo PDF…" : Pdfs.Count > 0 ? $"Adicionar PDF ({Pdfs.Count} de {MaxPdfs})" : "Escolher arquivo PDF")
+                    <InputFile OnChange="LerPdfsAsync" accept=".pdf,application/pdf" multiple />
+                </label>
+                @if (Pdfs.Count > 0)
+                {
+                    <div class="ia-pdfs">
+                        @foreach (var pdf in Pdfs)
+                        {
+                            var atual = pdf;
+                            <div class="ia-pdf">
+                                <span class="ia-pdf-ico">PDF</span>
+                                <span class="ia-pdf-txt"><strong>@atual.Nome</strong><small>@TamanhoTexto(atual.Bytes)</small></span>
+                                <button class="ia-imagem-x" title="Remover" @onclick="() => Pdfs.Remove(atual)">✕</button>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="dica">Até @MaxPdfs PDFs, somando no máximo 14 MB. A IA lê textos, tabelas e números — inclusive de PDFs escaneados.</p>
+                }
+            }
+
+            @if (Fonte == "imagem")
+            {
+                <label class="btn arquivo ia-arquivo @(Lendo ? "carregando" : "")">
+                    @(Lendo ? "Preparando imagem…" : Imagens.Count > 0 ? $"Adicionar imagem ({Imagens.Count} de {MaxImagens})" : "Escolher imagem (.png, .jpg) — ou cole com Ctrl+V")
+                    <InputFile OnChange="LerImagensAsync" accept="image/png,image/jpeg,image/webp" multiple />
+                </label>
+                @if (Imagens.Count > 0)
+                {
+                    <div class="ia-imagens">
+                        @foreach (var img in Imagens)
+                        {
+                            var atual = img;
+                            <div class="ia-imagem">
+                                <img src="@($"data:{atual.Mime};base64,{atual.Base64}")" alt="@atual.Nome" />
+                                <button class="ia-imagem-x" title="Remover" @onclick="() => RemoverImagem(atual)">✕</button>
+                                <small>@atual.Nome</small>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="dica">Dica: tire um print (Win+Shift+S) e cole aqui com Ctrl+V. Até @MaxImagens imagens; números bem legíveis dão resultados melhores.</p>
+                }
+            }
+
+            @* ---------- Formato ---------- *@
+            <div class="form-grupo">2. O que montar</div>
+            <div class="opcoes-inicio quatro">
+                <button class="opcao-inicio @(Formato == "painel" ? "sel" : "")" @onclick='() => Formato = "painel"'>
+                    <span class="opcao-ico"><IconeSvg Id="grafico" /></span>
+                    <strong>Painel de indicadores</strong>
+                    <span>Campos com metas, gráficos e parecer.</span>
+                </button>
+                <button class="opcao-inicio @(Slides ? "sel" : "")" @onclick='() => Formato = "slides"'>
+                    <span class="opcao-ico"><IconeSvg Id="slides" /></span>
+                    <strong>Apresentação em slides</strong>
+                    <span>Até 32 slides com tópicos e números.</span>
+                </button>
+                <button class="opcao-inicio @(Formato == "fluxo" ? "sel" : "")" @onclick='() => Formato = "fluxo"'>
+                    <span class="opcao-ico"><IconeSvg Id="fluxo" /></span>
+                    <strong>Fluxograma</strong>
+                    <span>Etapas e decisões do processo, desenhadas automaticamente.</span>
+                </button>
+                <button class="opcao-inicio @(Formato == "excel" ? "sel" : "")" @onclick='() => Formato = "excel"'>
+                    <span class="opcao-ico"><IconeSvg Id="tabela" /></span>
+                    <strong>Planilha Excel</strong>
+                    <span>Arquivo .xlsx com abas, fórmulas e formatação, para baixar.</span>
+                </button>
+            </div>
+
+            <div class="form-grupo">3. Detalhes @(Fonte == "texto" ? "" : "(opcional)")</div>
+            <label>@(Formato == "excel" ? "Nome do arquivo" : "Nome da nova aba")
+                <input @bind="NomeAba" @bind:event="oninput" maxlength="40" placeholder="Ex.: Resultados de outubro" />
+            </label>
+            <label>Instruções para a IA @(Fonte == "texto" ? "(obrigatório)" : "")
+                <textarea rows="@(Fonte == "texto" ? 6 : 3)" @bind="Instrucoes" @bind:event="oninput"
+                          placeholder="@ExemploInstrucoes"></textarea>
+            </label>
+
+            @if (ArquivoExcel is { } pronto && Formato == "excel" && !Gerando)
+            {
+                <div class="ia-pronto">
+                    <div><strong>✓ Planilha pronta: @pronto.Nome</strong><span>@ResumoExcel</span></div>
+                    <button class="btn" @onclick="BaixarExcelAsync">Baixar de novo</button>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(Erro))
+            {
+                <div class="aviso ia-erro">@Erro</div>
+            }
+
+            <div class="dialogo-acoes">
+                <div class="espaco"></div>
+                @if (Gerando)
+                {
+                    <button class="btn" @onclick="Cancelar">Cancelar</button>
+                    <button class="btn primario" disabled>
+                        <span class="ia-girando"></span> @(string.IsNullOrEmpty(Etapa) ? "Gerando…" : Etapa)
+                    </button>
+                }
+                else
+                {
+                    <button class="btn" @onclick="Fechar">Fechar</button>
+                    <button class="btn primario" disabled="@(!TemChave)" @onclick="GerarAsync">Gerar</button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+}
+
+@code {
+    [Parameter] public EventCallback<ResultadoIA> OnCriar { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private const int LimiteTexto = 30000; // cabe com folga no limite gratuito do Gemini
+
+    private ConfigIA Cfg = new();
+    private bool Carregado;
+    private bool TemChave => !string.IsNullOrWhiteSpace(Cfg.Chave);
+
+    private string Fonte = "planilha";
+    private const int MaxImagens = 4;
+    private record ImagemIA(string Nome, string Mime, string Base64);
+    private List<ImagemIA> Imagens = new();
+    private DotNetObjectReference<IADialogo>? Ref;
+    private const int MaxPdfs = 2;
+    private string Etapa = "";
+    private record RecortePdf(string dataUrl, int w, int h);
+
+    /// <summary>Recorta no navegador as figuras que a IA indicou no PDF e coloca nos slides (máx. 2 por slide).</summary>
+    private async Task RecortarImagensPdfAsync(Apresentacao deck)
+    {
+        var pedidos = deck.Slides.SelectMany(s => s.ImagensPdfIA.Select(p => (Slide: s, Pedido: p))).ToList();
+        if (pedidos.Count == 0) return;
+        Etapa = $"Recortando {pedidos.Count} imagem(ns) do PDF…";
+        StateHasChanged();
+        foreach (var grupo in pedidos.GroupBy(x => Math.Clamp(x.Pedido.Pdf, 1, Pdfs.Count)))
+        {
+            var lista = grupo.ToList();
+            RecortePdf?[] recortes;
+            try
+            {
+                recortes = await JS.InvokeAsync<RecortePdf?[]>("insimatch.pdfRecortar", Cts?.Token ?? default,
+                    Pdfs[grupo.Key - 1].Base64, lista.Select(x => new { pagina = x.Pedido.Pagina, recorte = x.Pedido.Recorte }).ToArray());
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.WriteLine("Recorte do PDF falhou: " + ex.Message);
+                continue;   // sem as imagens, os slides continuam com texto e números
+            }
+            for (var i = 0; i < lista.Count && i < recortes.Length; i++)
+            {
+                var r = recortes[i];
+                var slide = lista[i].Slide;
+                if (r is null || string.IsNullOrEmpty(r.dataUrl) || slide.Imagens.Count >= 2) continue;
+                var img = new ImagemSlide { Largura = r.w, Altura = r.h, Legenda = lista[i].Pedido.Legenda };
+                await Armazenamento.ImgSalvar(img.Id, r.dataUrl);
+                slide.Imagens.Add(img);
+            }
+        }
+        Etapa = "";
+    }
+    private const long MaxBytesPdf = 14L * 1024 * 1024;
+    private record PdfIA(string Nome, long Bytes, string Base64);
+    private List<PdfIA> Pdfs = new();
+
+    private static string TamanhoTexto(long b) => b >= 1024 * 1024 ? $"{b / 1024d / 1024:0.0} MB" : $"{Math.Max(1, b / 1024)} KB";
+
+    private async Task LerPdfsAsync(InputFileChangeEventArgs e)
+    {
+        Erro = "";
+        Lendo = true;
+        try
+        {
+            foreach (var f in e.GetMultipleFiles(10))
+            {
+                if (Pdfs.Count >= MaxPdfs) { Erro = $"Use no máximo {MaxPdfs} PDFs."; break; }
+                var ehPdf = f.ContentType == "application/pdf" || f.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+                if (!ehPdf) { Erro = $"“{f.Name}” não é um PDF."; continue; }
+                if (Pdfs.Sum(p => p.Bytes) + f.Size > MaxBytesPdf) { Erro = "Os PDFs passam de 14 MB juntos. Envie um arquivo menor ou só as páginas importantes."; break; }
+                using var ms = new MemoryStream();
+                await f.OpenReadStream(MaxBytesPdf).CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                if (bytes.Length < 5 || System.Text.Encoding.ASCII.GetString(bytes, 0, 5) != "%PDF-") { Erro = $"“{f.Name}” não parece ser um PDF válido."; continue; }
+                Pdfs.Add(new PdfIA(f.Name, f.Size, Convert.ToBase64String(bytes)));
+                if (string.IsNullOrWhiteSpace(NomeAba)) NomeAba = Path.GetFileNameWithoutExtension(f.Name);
+            }
+        }
+        catch (Exception ex) { Erro = "Não foi possível ler o PDF: " + ex.Message; }
+        finally { Lendo = false; }
+    }
+    private string Formato = "painel";
+    private bool Slides => Formato == "slides";
+    private string ExemploInstrucoes => Formato == "excel"
+        ? (Fonte == "texto"
+            ? "Ex.: monte um controle mensal de metas com colunas Colaborador, Volume, Meta, Atingimento (%) e Status; 10 linhas em branco, totais e destaque em vermelho abaixo de 100%."
+            : "Ex.: organize os dados numa tabela, crie uma aba de resumo por equipe com fórmulas e destaque quem ficou abaixo de 99,94% de qualidade.")
+        : Formato == "fluxo"
+        ? (Fonte == "texto"
+            ? "Ex.: processo de admissão: o RH recebe a requisição, confere os documentos; se faltar algo, pede as pendências; depois cadastra no sistema e agenda a integração."
+            : "Ex.: monte o fluxo de atendimento descrito; destaque as decisões e quem é responsável por cada etapa.")
+        : Fonte == "texto"
+            ? "Ex.: monte 5 slides sobre o resultado de outubro: volume 14.040 (meta 14.200), qualidade 99,93% (meta 99,94%), 11 desvios. Destaque os pontos de melhoria."
+            : "Ex.: compare as equipes; a meta de qualidade é 99,94%; destaque quem ficou abaixo da meta.";
+    private string NomeAba = "";
+    private string Instrucoes = "";
+    private List<PlanilhaAba> Abas = new();
+    private string NomeArquivo = "";
+    private bool Cortado;
+    private bool Lendo;
+    private bool Gerando;
+    private string Erro = "";
+    private CancellationTokenSource? Cts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Cfg = await Armazenamento.ConfigIA();
+        Carregado = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeira)
+    {
+        if (!primeira) return;
+        Ref = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("insimatch.colarImagens", Ref); } catch { }
+    }
+
+    /// <summary>Imagem colada com Ctrl+V (já reduzida no navegador).</summary>
+    [JSInvokable]
+    public Task ImagemColada(string mime, string base64)
+    {
+        if (Gerando) return Task.CompletedTask;
+        Fonte = "imagem";
+        Erro = "";
+        if (Imagens.Count >= MaxImagens) Erro = $"Use no máximo {MaxImagens} imagens.";
+        else Imagens.Add(new ImagemIA($"Print colado {Imagens.Count + 1}", mime, base64));
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task LerImagensAsync(InputFileChangeEventArgs e)
+    {
+        Erro = "";
+        Lendo = true;
+        try
+        {
+            foreach (var f in e.GetMultipleFiles(10))
+            {
+                if (Imagens.Count >= MaxImagens) { Erro = $"Use no máximo {MaxImagens} imagens."; break; }
+                if (!f.ContentType.StartsWith("image/")) { Erro = $"“{f.Name}” não é uma imagem."; continue; }
+                // Reduz imagens grandes (mantém o texto legível e o envio leve)
+                var menor = await f.RequestImageFileAsync("image/jpeg", 2400, 2400);
+                using var ms = new MemoryStream();
+                await menor.OpenReadStream(20 * 1024 * 1024).CopyToAsync(ms);
+                Imagens.Add(new ImagemIA(f.Name, "image/jpeg", Convert.ToBase64String(ms.ToArray())));
+                if (string.IsNullOrWhiteSpace(NomeAba)) NomeAba = Path.GetFileNameWithoutExtension(f.Name);
+            }
+        }
+        catch (Exception ex) { Erro = "Não foi possível ler a imagem: " + ex.Message; }
+        finally { Lendo = false; }
+    }
+
+    private void RemoverImagem(ImagemIA img) => Imagens.Remove(img);
+
+    private async Task LerPlanilhaAsync(InputFileChangeEventArgs e)
+    {
+        Erro = "";
+        Lendo = true;
+        try
+        {
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(15 * 1024 * 1024).CopyToAsync(ms);
+            var abas = PlanilhaService.Ler(e.File.Name, ms.ToArray())
+                .Where(a => a.Linhas.Count > 0).ToList();
+            if (abas.Count == 0) { Erro = "A planilha está vazia."; return; }
+            Abas = abas;
+            NomeArquivo = e.File.Name;
+            Cortado = PlanilhaService.ParaTexto(Abas, LimiteTexto).Cortado;
+            if (string.IsNullOrWhiteSpace(NomeAba)) NomeAba = Path.GetFileNameWithoutExtension(e.File.Name);
+        }
+        catch (Exception ex)
+        {
+            Abas = new();
+            Erro = ex is InvalidOperationException ? ex.Message : "Não foi possível ler a planilha: " + ex.Message;
+        }
+        finally
+        {
+            Lendo = false;
+        }
+    }
+
+    private async Task GerarAsync()
+    {
+        Erro = "";
+        ArquivoExcel = null;
+        if (!TemChave)
+        {
+            Erro = "Configure a chave do Gemini nas Configurações do Smart Talent.";
+            return;
+        }
+
+        // Sem arquivo na origem escolhida, mas com instruções escritas: usa só o texto
+        var semArquivo = (Fonte == "planilha" && Abas.Count == 0) || (Fonte == "pdf" && Pdfs.Count == 0) || (Fonte == "imagem" && Imagens.Count == 0);
+        if (semArquivo && !string.IsNullOrWhiteSpace(Instrucoes)) Fonte = "texto";
+
+        string dados, origem;
+        var cortado = false;
+        List<(string Mime, string Base64)>? anexos = null;
+        if (Fonte == "texto")
+        {
+            if (string.IsNullOrWhiteSpace(Instrucoes)) { Erro = "Escreva nas instruções o que a IA deve montar."; return; }
+            dados = "(nenhum arquivo enviado: use somente o que está nas instruções do usuário)";
+            origem = "somente as instruções do usuário, em texto";
+        }
+        else if (Fonte == "pdf")
+        {
+            if (Pdfs.Count == 0) { Erro = "Escolha um PDF ou escreva nas instruções o que a IA deve montar."; return; }
+            anexos = Pdfs.Select(p => ("application/pdf", p.Base64)).ToList();
+            dados = $"Os dados estão no(s) {Pdfs.Count} PDF(s) anexado(s). Leia com atenção textos, tabelas, números e gráficos de todas as páginas.";
+            origem = $"PDF: {string.Join(", ", Pdfs.Select(p => p.Nome))}";
+        }
+        else if (Fonte == "imagem")
+        {
+            if (Imagens.Count == 0) { Erro = "Escolha ou cole uma imagem, ou escreva nas instruções o que a IA deve montar."; return; }
+            anexos = Imagens.Select(i => (i.Mime, i.Base64)).ToList();
+            dados = $"Os dados estão nas {Imagens.Count} imagem(ns) anexada(s). Leia com atenção todos os números, nomes e rótulos visíveis.";
+            origem = "imagem(ns) enviada(s): prints de tela, relatórios ou fotos";
+        }
+        else
+        {
+            if (Abas.Count == 0) { Erro = "Escolha uma planilha ou escreva nas instruções o que a IA deve montar."; return; }
+            (dados, cortado) = PlanilhaService.ParaTexto(Abas, LimiteTexto);
+            origem = $"planilha “{NomeArquivo}”";
+        }
+
+        Gerando = true;
+        Etapa = "";
+        Cts = new CancellationTokenSource(TimeSpan.FromSeconds(Fonte == "pdf" || Slides || Formato == "excel" ? 150 : 90));
+        try
+        {
+            var json = await Gemini.GerarJsonAsync(Cfg.Chave, Cfg.Modelo, PromptsIA.Sistema(Formato, Fonte == "pdf"),
+                PromptsIA.Usuario(dados, origem, Instrucoes, cortado), Cts.Token, anexos);
+
+            ResultadoIA resultado;
+            if (Slides)
+            {
+                var deck = ConversorIA.ParaSlides(json);
+                if (Fonte == "pdf") await RecortarImagensPdfAsync(deck);
+                var nome = Nome(deck.Nome);
+                if (string.IsNullOrWhiteSpace(deck.Nome)) deck.Nome = nome;
+                resultado = new ResultadoIA(nome, "slides", null, deck);
+            }
+            else if (Formato == "excel")
+            {
+                var planilha = ConversorIA.ParaExcel(json);
+                var arquivo = ExcelService.NomeArquivo(!string.IsNullOrWhiteSpace(NomeAba) ? NomeAba : planilha.Nome);
+                ArquivoExcel = (arquivo, ExcelService.Gerar(planilha));
+                ResumoExcel = $"{planilha.Abas.Count} aba(s): " + string.Join(", ", planilha.Abas.Select(a => $"{a.Nome} ({a.Linhas.Count} linha(s))"));
+                await BaixarExcelAsync();
+                return;
+            }
+            else if (Formato == "fluxo")
+            {
+                var fluxo = ConversorIA.ParaFluxo(json);
+                var nome = Nome(fluxo.Nome);
+                if (string.IsNullOrWhiteSpace(fluxo.Nome)) fluxo.Nome = nome;
+                resultado = new ResultadoIA(nome, "fluxo", null, null, fluxo);
+            }
+            else
+            {
+                var painel = ConversorIA.ParaPainel(json);
+                resultado = new ResultadoIA(Nome(painel.Nome), "painel", painel, null);
+            }
+            await OnCriar.InvokeAsync(resultado);
+        }
+        catch (OperationCanceledException)
+        {
+            Erro = "Geração cancelada (ou o Gemini demorou demais para responder).";
+        }
+        catch (IAErro ex)
+        {
+            Erro = ex.Message;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Erro = "A IA respondeu num formato inesperado. Tente de novo; se repetir, troque o modelo.";
+        }
+        catch (Exception ex)
+        {
+            Erro = ex.Message;
+        }
+        finally
+        {
+            Gerando = false;
+            Cts?.Dispose();
+            Cts = null;
+        }
+    }
+
+    private (string Nome, byte[] Bytes)? ArquivoExcel;
+    private string ResumoExcel = "";
+
+    private async Task BaixarExcelAsync()
+    {
+        if (ArquivoExcel is { } a)
+            await JS.InvokeVoidAsync("insimatch.baixarBytes", a.Nome, a.Bytes, ExcelService.Mime);
+    }
+
+    private string Nome(string sugerido)
+    {
+        var n = !string.IsNullOrWhiteSpace(NomeAba) ? NomeAba.Trim() : !string.IsNullOrWhiteSpace(sugerido) ? sugerido.Trim() : "Gerado com IA";
+        return n.Length > 40 ? n[..40] : n;
+    }
+
+    private void Cancelar() => Cts?.Cancel();
+    private Task Fechar() => OnFechar.InvokeAsync();
+    private Task FecharSeLivre() => Gerando ? Task.CompletedTask : Fechar();
+
+    public void Dispose()
+    {
+        try { _ = JS.InvokeVoidAsync("insimatch.colarImagens", null); } catch { }
+        Ref?.Dispose();
+        Cts?.Cancel();
+        Cts?.Dispose();
+    }
+}

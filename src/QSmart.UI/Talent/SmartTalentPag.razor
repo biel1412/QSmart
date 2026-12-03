@@ -94,6 +94,11 @@
         <RelatorioFolha D="RelatorioAberto" OnFechar="() => { RelatorioAberto = null; }" />
     }
 
+    @if (IAAberta)
+    {
+        <IADialogo OnCriar="CriarAbaIAAsync" OnFechar="() => { IAAberta = false; }" />
+    }
+
     @if (ConfigAberta)
     {
         <ConfigDialogo Atual="Config" Personalizadas="Personalizadas.Count" OnSalvar="SalvarConfigAsync" OnFechar="() => { ConfigAberta = false; }" />
@@ -193,6 +198,7 @@
 
     private bool DialogoAberto;
     private bool ConfigAberta;
+    private bool IAAberta;
     private Configuracoes Config = new();
     private readonly RelatorioHost RelHost = new();
     private RelatorioDados? RelatorioAberto;
@@ -333,6 +339,28 @@
         RelatorioAberto = RelHost.Gerar?.Invoke();
     }
 
+    /// <summary>Cria uma aba nova com o que a IA gerou (nada existente é alterado).</summary>
+    private async Task CriarAbaIAAsync(ResultadoIA r)
+    {
+        var nova = new AbaPersonalizada
+        {
+            Nome = r.NomeAba,
+            Icone = r.Formato switch { "slides" => "slides", "fluxo" => "fluxo", _ => "raio" },
+            Singular = r.Formato switch { "slides" => "slide", "fluxo" => "etapa", _ => "registro" },
+            Tipo = r.Formato switch { "slides" => "slides", "fluxo" => "fluxo", _ => "painel" }
+        };
+        if (r.Formato == "fluxo" && r.Fluxo is not null)
+            await Armazenamento.SalvarAsync(nova.ChaveDados, r.Fluxo);
+        else if (r.Slides && r.Deck is not null)
+            await Armazenamento.SalvarAsync(nova.ChaveDados, r.Deck);
+        else if (r.Painel is not null)
+            await Armazenamento.SalvarAsync(nova.ChaveDados, new List<Cliente> { r.Painel });
+        Personalizadas.Add(nova);
+        await Armazenamento.SalvarAsync(ChaveAbas, Personalizadas);
+        IAAberta = false;
+        await MudarAbaAsync(nova.Id);
+    }
+
     private async Task SalvarConfigAsync(Configuracoes c)
     {
         Config = c;
@@ -458,6 +486,12 @@
             </button>
             }
         </div>
+        }
+        @if (Config.MostrarIA)
+        {
+            <button class="btn btn-ia" title="Gerar painel ou slides com IA a partir de uma planilha" @onclick="() => { Popover = null; IAAberta = true; }">
+                <IconeSvg Id="raio" Classe="btn-ico" /> Gerar com IA
+            </button>
         }
         @if (Config.MostrarRelatorio)
         {
