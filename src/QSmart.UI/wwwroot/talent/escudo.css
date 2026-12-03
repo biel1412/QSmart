@@ -77,3 +77,7 @@
 @media (max-width: 760px) {
 :where(.tl) .topo-dir { top: revert; right: revert; gap: revert; }
 }
+html[data-festa="natal"] :where(.tl) .lateral { background: revert; }
+html[data-festa="pascoa"] :where(.tl) .lateral { background: revert; }
+html[data-festa="anonovo"] :where(.tl) .lateral { background: revert; }
+html[data-festa="natalsuave"] :where(.tl) .lateral { background: revert; }

@@ -26,7 +26,12 @@ def bloco(s, i):
             if n == 0: return j
     raise ValueError("chave sem par")
 
+RAIZ = r"^((?:html)?(?:\[[^\]]+\])+|html)\s+(.*)$"   # html[data-festa=...] .x  ou  [data-tema=...] .x
+
 def pode_acertar(sel):
+    sel = sel.strip()
+    m = re.match(RAIZ, sel)
+    if m: sel = m.group(2)                      # o que vem depois do <html> é o que pode acertar o Smart Talent
     if re.search(r"(^|[\s>+~,])(html|body|:root)\b", sel): return False
     if "::-webkit-scrollbar" in sel: return False
     classes = re.findall(r"\.([A-Za-z_][A-Za-z0-9_-]*)", sel)
@@ -38,7 +43,7 @@ def pode_acertar(sel):
 def proteger(sel):
     s = sel.strip()
     # regras ligadas ao tema do QSmart no <html> ([data-tema=...] .x): o escudo entra depois do primeiro pedaço
-    m = re.match(r"^(\[[^\]]+\](?:\[[^\]]+\])*)\s+(.*)$", s)
+    m = re.match(RAIZ, s)
     if m: return f"{m.group(1)} :where(.tl) {m.group(2)}"
     return f":where(.tl) {s}"
 

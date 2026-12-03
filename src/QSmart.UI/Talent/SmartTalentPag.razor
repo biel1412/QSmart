@@ -9,7 +9,7 @@
     <div class="tl-barra">
         <a class="tl-volta" href="pacote-smart" title="Voltar ao Pacote Smart"><Icone Nome="esquerda" Tamanho="16" /></a>
         <span class="tl-marca"><Icone Nome="talento" Tamanho="18" /> Smart Talent</span>
-        <small>@(Armazenamento.Salvando ? "salvando…" : "salvo na sua conta · criptografado")</small>
+        @if (Armazenamento.Salvando) { <small>salvando…</small> }
     </div>
 }
 @if (_aviso != "") { <div class="tl-aviso" role="status">@_aviso <button title="Fechar" @onclick='() => _aviso = ""'>✕</button></div> }
