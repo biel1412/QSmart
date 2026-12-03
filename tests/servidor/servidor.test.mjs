@@ -8,7 +8,7 @@ before(async () => { worker = await carregarWorker(); });
 
 // cria contas; a primeira vira administradora, as outras são aprovadas por ela
 async function preparar(nomes = ["ana.admin", "bia.lider", "caio.lider", "duda.lider"]) {
-  const { db, env } = novoAmbiente();
+  const { db, env, arquivos } = novoAmbiente();
   const c = cliente(worker, env);
   for (const u of nomes) {
     const [n, s] = u.split(".");
@@ -18,7 +18,7 @@ async function preparar(nomes = ["ana.admin", "bia.lider", "caio.lider", "duda.l
   const lista = (await c.api("GET", "admin/usuarios", { token: adm })).dados;
   const ids = Object.fromEntries((lista.usuarios || lista).map(x => [x.usuario, x.id]));
   for (const u of nomes.slice(1)) await c.api("POST", "admin/usuario", { corpo: { id: ids[u], status: "ativo", papel: "lideranca" }, token: adm });
-  return { db, env, c, adm, ids };
+  return { db, env, c, adm, ids, arquivos };
 }
 
 test("Portal da Transparência e IA: sem sessão do QSmart, o servidor recusa (401)", async () => {
@@ -152,6 +152,9 @@ test("Smart Talent: imagens só voltam para o dono, e chaves estranhas são recu
   assert.equal((await c.api("POST", "talent", { token: bia, corpo: { chave: "img:roubada", dados: "{}" } })).status, 400);
   // a lista de documentos não traz as imagens
   assert.equal(Object.keys((await c.api("GET", "talent", { token: bia })).dados.docs).length, 0);
+  // a cópia completa traz as imagens, só do dono
+  assert.equal((await c.api("GET", "talent/tudo", { token: bia })).dados.imgs.abc123, img);
+  assert.deepEqual((await c.api("GET", "talent/tudo", { token: caio })).dados.imgs, {});
   // apagar
   assert.equal((await c.api("DELETE", "talent/img?id=abc123", { token: bia })).status, 200);
   assert.deepEqual((await c.api("GET", "talent/img?ids=abc123", { token: bia })).dados.imgs, {});
@@ -163,4 +166,57 @@ test("Smart Talent: item grande demais é recusado sem gravar", async () => {
   const r = await c.api("POST", "talent", { token: bia, corpo: { chave: "grande", dados: "x".repeat(1_300_000) } });
   assert.equal(r.status, 413);
   assert.equal((await c.api("GET", "talent", { token: bia })).dados.docs.grande, undefined);
+});
+
+test("Pacote Smart: arquivo salvo na conta, cifrado, e só o dono abre", async () => {
+  const { c, arquivos } = await preparar(["ana.admin", "bia.lider", "caio.lider"]);
+  const [bia, caio] = [await c.entrar("bia.lider"), await c.entrar("caio.lider")];
+  const conteudo = JSON.stringify({ cel: [["Orçamento sigiloso"]] });
+  const s = await c.api("POST", "pk/arquivo", { token: bia, corpo: { app: "math", nome: "Orçamento 2027", conteudo } });
+  assert.equal(s.status, 200);
+  const id = s.dados.id;
+  assert.ok(s.dados.expiraEm > new Date(Date.now() + 29 * 864e5).toISOString(), "expira em 30 dias");
+  const lista = (await c.api("GET", "pk/arquivos?app=math", { token: bia })).dados.arquivos;
+  assert.equal(lista.length, 1); assert.equal(lista[0].nome, "Orçamento 2027");
+  assert.equal((await c.api("GET", `pk/arquivo?id=${id}`, { token: bia })).dados.conteudo, conteudo);
+  // outra pessoa não vê, não abre e não sobrescreve
+  assert.equal((await c.api("GET", "pk/arquivos?app=math", { token: caio })).dados.arquivos.length, 0);
+  assert.equal((await c.api("GET", `pk/arquivo?id=${id}`, { token: caio })).status, 404);
+  assert.equal((await c.api("POST", "pk/arquivo", { token: caio, corpo: { id, app: "math", nome: "x", conteudo: "{}" } })).status, 404);
+  // no armazenamento, só texto cifrado
+  const bruto = [...arquivos.values()].map(b => b.toString()).join(" ");
+  assert.ok(!bruto.includes("sigiloso"), "o conteúdo não pode aparecer aberto");
+  // apagar
+  assert.equal((await c.api("DELETE", `pk/arquivo?id=${id}`, { token: bia })).status, 200);
+  assert.equal((await c.api("GET", "pk/arquivos?app=math", { token: bia })).dados.arquivos.length, 0);
+});
+
+test("Pacote Smart: avisa 3 dias antes e apaga 30 dias depois da última edição", async () => {
+  const { c, db } = await preparar(["ana.admin", "bia.lider"]);
+  const bia = await c.entrar("bia.lider");
+  const dia = n => new Date(Date.now() - n * 864e5).toISOString();
+  const a = (await c.api("POST", "pk/arquivo", { token: bia, corpo: { app: "screen", nome: "Reunião antiga", conteudo: "{}" } })).dados.id;
+  const b = (await c.api("POST", "pk/arquivo", { token: bia, corpo: { app: "write", nome: "Quase vencendo", conteudo: "{}" } })).dados.id;
+  const n = (await c.api("POST", "pk/arquivo", { token: bia, corpo: { app: "write", nome: "Novo", conteudo: "{}" } })).dados.id;
+  await c.api("POST", "talent", { token: bia, corpo: { chave: "insimatch.colaboradores", dados: "[]" } });
+  db.prepare("UPDATE pk_arquivos SET atualizado_em = ? WHERE id = ?").run(dia(31), a);
+  db.prepare("UPDATE pk_arquivos SET atualizado_em = ? WHERE id = ?").run(dia(28), b);
+  db.prepare("UPDATE talent SET atualizado_em = ?").run(dia(28));
+  await c.api("GET", "pk/arquivos?app=write", { token: bia });   // dispara a limpeza
+  const ids = db.prepare("SELECT id FROM pk_arquivos").all().map(x => x.id);
+  assert.ok(!ids.includes(a), "o de 31 dias foi apagado");
+  assert.ok(ids.includes(b) && ids.includes(n), "os outros ficam");
+  const notif = (await c.api("GET", "notif", { token: bia })).dados.itens.filter(x => x.tipo === "expira");
+  assert.deepEqual(notif.map(x => x.nome).sort(), ["Quase vencendo", "Seus painéis do Smart Talent"]);
+  assert.ok(notif.find(x => x.nome === "Quase vencendo").ref.startsWith("smart-write?arquivo="));
+  // não repete o aviso
+  await c.api("GET", "pk/arquivos?app=write", { token: bia });
+  assert.equal((await c.api("GET", "notif", { token: bia })).dados.itens.filter(x => x.tipo === "expira").length, 2);
+  // editar de novo volta o prazo para 30 dias
+  await c.api("POST", "pk/arquivo", { token: bia, corpo: { id: b, app: "write", nome: "Quase vencendo", conteudo: "{\"v\":2}" } });
+  assert.equal(db.prepare("SELECT avisado FROM pk_arquivos WHERE id = ?").get(b).avisado, 0);
+  // Smart Talent parado há 31 dias some inteiro
+  db.prepare("UPDATE talent SET atualizado_em = ?").run(dia(31));
+  await c.api("GET", "talent/prazo", { token: bia });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM talent").get().n, 0);
 });

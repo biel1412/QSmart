@@ -2039,3 +2039,6 @@ body.rel-avulso .rel-folha { animation: none; }
   body:has(.tl:not(#tl) .rel-modal) .tl:not(#tl), body:has(.tl:not(#tl) .rel-modal) .tl-corpo { transform: none !important; overflow: visible !important; height: auto !important; container-type: normal; }
   body:has(.tl:not(#tl) .rel-modal) .tl:not(#tl) .rel-modal { position: absolute !important; left: 0; top: 0; width: 100%; }
 }
+.tl:not(#tl) .cfg-dados { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+.tl:not(#tl) .cfg-dados label.btn { cursor: pointer; }
+.tl:not(#tl) .cfg-dados .desabilitado { opacity: .6; pointer-events: none; }

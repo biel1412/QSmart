@@ -16,7 +16,7 @@
                     <p>@a.Descricao</p>
                     <ul>@foreach (var i in itens) { <li><Icone Nome="check" Tamanho="14" /> @i</li> }</ul>
                     <div class="pk-pe">
-                        <span class="pk-onde"><Icone Nome="@(onde == "conta" ? "cadeado" : "download")" Tamanho="13" /> @(onde == "conta" ? "salvo na sua conta" : "arquivos no seu computador")</span>
+                        <span class="pk-onde"><Icone Nome="@(onde == "conta" ? "cadeado" : "relogio")" Tamanho="13" /> @(onde == "conta" ? "salvo na sua conta" : "salvo na conta por 30 dias após a última edição")</span>
                         <span class="pk-abrir">Abrir <Icone Nome="seta" Tamanho="15" /></span>
                     </div>
                 </a>
@@ -34,6 +34,6 @@
         ("smartmath", "#059669", "#34D399", "Planilhas", new[] { "Fórmulas em português: SOMA, SE, PROCV…", "Várias abas, formatação, filtro e ordenar", "Gráficos de barra, linha e pizza", "Abre e salva .xlsx do Excel" }, "arquivo"),
         ("smartscreen", "#EA580C", "#FB923C", "Apresentações", new[] { "Temas e layouts prontos, formas e imagens", "Tabelas e gráficos dentro do slide", "Transições, animações e modo apresentador", "Abre e salva .pptx do PowerPoint" }, "arquivo"),
         ("smartnote", "#7C3AED", "#C084FC", "Cadernos", new[] { "Cadernos, páginas e subpáginas", "Imagens coladas e listas de tarefas", "Compartilha com a equipe ou por link", "O Mr. Smart IA responde com base neles" }, "conta"),
-        ("smarttalent", "#DB2777", "#F472B6", "Resultados", new[] { "Resultado individual com metas Pro e Premium", "Painéis com campos, metas, gráficos e parecer", "Slides e fluxogramas para o Teams", "Modo apresentação, cores, fundos e relatório" }, "conta"),
+        ("smarttalent", "#DB2777", "#F472B6", "Resultados", new[] { "Resultado individual com metas Pro e Premium", "Painéis com campos, metas, gráficos e parecer", "Slides e fluxogramas para o Teams", "Modo apresentação, cores, fundos e relatório" }, "prazo"),
     };
 }

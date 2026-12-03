@@ -12,6 +12,11 @@ const SESSAO_HORAS = 12;
 const INATIVO_MIN = 25;            // sem uso por esse tempo, a tela pede a senha de novo
 const AUDITORIA_DIAS = 180;        // o registro de auditoria guarda 6 meses
 const LIMITE_IP_FALHAS = 30, LIMITE_IP_MIN = 15;   // senhas erradas da mesma rede (todas as contas) antes de travar a rede
+const PACOTE_DIAS = 30;          // Smart Write, Math, Screen e Talent: apagados 30 dias depois da última edição
+const PACOTE_AVISO_DIAS = 3;     // aviso no sininho antes de apagar
+const PACOTE_MAX = 25_000_000;   // tamanho máximo de um arquivo do Pacote Smart (texto JSON)
+const PACOTE_APPS = { write: "Smart Write", math: "Smart Math", screen: "Smart Screen" };
+const PACOTE_ROTA = { write: "smart-write", math: "smart-math", screen: "smart-screen", talent: "smart-talent" };
 const TALENT_MAX = 1_200_000;     // tamanho máximo de cada item do Smart Talent (texto JSON ou imagem em base64)
 const LIMITE_CADASTROS_HORA = 10;                   // cadastros novos da mesma rede por hora
 const MAX_FALHAS = 5, TRAVA_MIN = 10;
@@ -46,7 +51,7 @@ export default {
       if (ehProxy && !sessaoProxy) {
         r = json({ erro: "Entre no QSmart para usar esta consulta.", motivo: "sessao" }, 401);
       } else if (url.pathname.startsWith("/api/")) {
-        r = await api(req, env, url);
+        r = await api(req, env, url, ctx);
       } else if (url.pathname.startsWith("/api-de-dados/") && req.method === "GET") {
         const chave = req.headers.get("chave-api-dados") || env.CHAVE_PORTAL || "";
         r = await fetch(PORTAL + url.pathname + url.search, { headers: { "chave-api-dados": chave, "Accept": "application/json" } });
@@ -253,7 +258,48 @@ const LIMITES_USO = {
 const MODULO_TABELA = t =>
   /^(usuarios|sessoes|dias|uso|aparelhos)$/.test(t) ? "Contas e acessos" : t === "auditoria" ? "Registro de auditoria" : t.startsWith("oo_") ? "One a One" : t.startsWith("fe_") ? "Férias"
   : t === "dayoff" ? "Day off" : t.startsWith("chat_") ? "Chat" : t === "notificacoes" ? "Notificações" : t.startsWith("feed_") ? "Feed"
-  : t.startsWith("sn_") ? "Smart Note" : t === "talent" ? "Smart Talent" : t === "downloads" ? "Downloads" : t === "kv" ? "Bases e configurações" : t === "uso_dia" ? "Medição de uso" : "Outros";
+  : t.startsWith("sn_") ? "Smart Note" : t === "talent" ? "Smart Talent" : t.startsWith("pk_") ? "Pacote Smart (arquivos)" : t === "downloads" ? "Downloads" : t === "kv" ? "Bases e configurações" : t === "uso_dia" ? "Medição de uso" : "Outros";
+
+// ---------- Pacote Smart: limpeza automática (30 dias sem edição) e aviso 3 dias antes ----------
+// Roda no máximo uma vez por hora em cada instância do servidor, em segundo plano, a partir de qualquer pedido com login.
+let _ultimaLimpezaPacote = 0;
+async function limparPacote(env, forcar = false) {
+  if (!forcar && !env.PACOTE_LIMPEZA_SEMPRE && Date.now() - _ultimaLimpezaPacote < 3600e3) return;
+  _ultimaLimpezaPacote = Date.now();
+  const limite = new Date(Date.now() - PACOTE_DIAS * 864e5).toISOString();
+  const avisar = new Date(Date.now() - (PACOTE_DIAS - PACOTE_AVISO_DIAS) * 864e5).toISOString();
+  const em = agora();
+  // arquivos do Write, Math e Screen
+  const velhos = (await env.DB.prepare("SELECT id FROM pk_arquivos WHERE atualizado_em < ?").bind(limite).all()).results || [];
+  for (const x of velhos) {
+    if (env.ARQUIVOS) { try { await env.ARQUIVOS.delete("pacote/" + x.id); } catch { } }
+    await env.DB.prepare("DELETE FROM pk_arquivos WHERE id = ?").bind(x.id).run();
+  }
+  const quase = (await env.DB.prepare("SELECT id, usuario_id, app, nome FROM pk_arquivos WHERE atualizado_em < ? AND avisado = 0").bind(avisar).all()).results || [];
+  for (const x of quase) {
+    const nome = await decifrar(env, x.nome);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO notificacoes (usuario_id, tipo, de_id, post_id, ref, criado_em) VALUES (?, 'expira', NULL, NULL, ?, ?)")
+        .bind(x.usuario_id, await cifrar(env, JSON.stringify({ app: x.app, nome, id: x.id })), em),
+      env.DB.prepare("UPDATE pk_arquivos SET avisado = 1 WHERE id = ?").bind(x.id),
+    ]);
+  }
+  // Smart Talent: o espaço inteiro da pessoa conta a partir da última edição em qualquer aba
+  const tal = (await env.DB.prepare("SELECT usuario_id, MAX(atualizado_em) AS ult FROM talent GROUP BY usuario_id").all()).results || [];
+  for (const t of tal) {
+    if (t.ult < limite) {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM talent WHERE usuario_id = ?").bind(t.usuario_id),
+        env.DB.prepare("DELETE FROM pk_avisos WHERE usuario_id = ? AND alvo = 'talent'").bind(t.usuario_id),
+      ]);
+    } else if (t.ult < avisar) {
+      const r = await env.DB.prepare("INSERT OR IGNORE INTO pk_avisos (usuario_id, alvo, em) VALUES (?, 'talent', ?)").bind(t.usuario_id, em).run();
+      if (r.meta?.changes) await env.DB.prepare("INSERT INTO notificacoes (usuario_id, tipo, de_id, post_id, ref, criado_em) VALUES (?, 'expira', NULL, NULL, ?, ?)")
+        .bind(t.usuario_id, await cifrar(env, JSON.stringify({ app: "talent", nome: "Seus painéis do Smart Talent", id: "" })), em).run();
+    }
+  }
+}
+const expiraEm = atualizado => new Date(new Date(atualizado).getTime() + PACOTE_DIAS * 864e5).toISOString();
 
 async function painelUso(env) {
   await gravarUso(env.DB);   // manda o que está em memória antes de ler
@@ -621,7 +667,7 @@ const podeDecidir = (u, it) => u.papel === "admin" || (u.papel === "coordenador"
 
 // =============================== rotas /api ===============================
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   if (!env.DB) return erro("Banco não ligado ao intermediário (ligação DB).", 500);
   const rota = url.pathname.slice(5);   // sem "/api/"
   const m = req.method;
@@ -1027,6 +1073,8 @@ async function api(req, env, url) {
         env.DB.prepare("DELETE FROM sn_cadernos WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM sn_links WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM talent WHERE usuario_id = ?").bind(b.id),
+        env.DB.prepare("DELETE FROM pk_arquivos WHERE usuario_id = ?").bind(b.id),
+        env.DB.prepare("DELETE FROM pk_avisos WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM notificacoes WHERE usuario_id = ? OR de_id = ?").bind(b.id, b.id),
         env.DB.prepare("DELETE FROM feed_curtidas WHERE usuario_id = ?").bind(b.id),
         env.DB.prepare("DELETE FROM feed_comentarios WHERE usuario_id = ?").bind(b.id),
@@ -1413,10 +1461,77 @@ async function api(req, env, url) {
     }
   }
 
+  // ---------- Pacote Smart: arquivos do Smart Write, Math e Screen guardados na conta por 30 dias ----------
+  // O conteúdo (o rascunho em JSON do editor) fica cifrado no R2; nome e datas ficam no D1 (nome também cifrado).
+  if (rota.startsWith("pk/")) {
+    if (!env.ARQUIVOS) return erro("Armazenamento de arquivos indisponível.", 503);
+    if (ctx?.waitUntil) ctx.waitUntil(limparPacote(env).catch(e => console.error(e)));
+    const idOk = k => typeof k === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(k);
+    if (rota === "pk/arquivos" && m === "GET") {
+      const app = url.searchParams.get("app") || "";
+      if (!(app in PACOTE_APPS)) return erro("Aplicativo inválido.");
+      const r = await env.DB.prepare("SELECT id, nome, bytes, criado_em, atualizado_em FROM pk_arquivos WHERE usuario_id = ? AND app = ? ORDER BY atualizado_em DESC").bind(u.id, app).all();
+      const arquivos = [];
+      for (const x of r.results || []) arquivos.push({ id: x.id, nome: await decifrar(env, x.nome), bytes: x.bytes, criadoEm: x.criado_em, atualizadoEm: x.atualizado_em, expiraEm: expiraEm(x.atualizado_em) });
+      return json({ arquivos, dias: PACOTE_DIAS });
+    }
+    if (rota === "pk/arquivo" && m === "GET") {
+      const id = url.searchParams.get("id") || "";
+      const x = idOk(id) ? await env.DB.prepare("SELECT id, app, nome, atualizado_em FROM pk_arquivos WHERE id = ? AND usuario_id = ?").bind(id, u.id).first() : null;
+      if (!x) return erro("Arquivo não encontrado (pode ter passado do prazo de 30 dias).", 404);
+      const obj = await env.ARQUIVOS.get("pacote/" + id);
+      if (!obj) return erro("Arquivo não encontrado.", 404);
+      const conteudo = await decifrar(env, await new Response(obj.body).text());
+      return json({ id: x.id, app: x.app, nome: await decifrar(env, x.nome), conteudo, atualizadoEm: x.atualizado_em, expiraEm: expiraEm(x.atualizado_em) });
+    }
+    if (rota === "pk/arquivo" && m === "POST") {
+      const b = await corpo(req);
+      if (!(b.app in PACOTE_APPS)) return erro("Aplicativo inválido.");
+      if (typeof b.conteudo !== "string" || typeof b.nome !== "string") return erro("Conteúdo inválido.");
+      if (b.conteudo.length > PACOTE_MAX) return erro("Arquivo grande demais para guardar na conta (limite de 25 MB). Use Salvar no computador.", 413);
+      const nome = b.nome.trim().slice(0, 120) || "Sem título";
+      let id = b.id;
+      if (id) {
+        if (!idOk(id)) return erro("Arquivo inválido.");
+        const dono = await env.DB.prepare("SELECT usuario_id, app FROM pk_arquivos WHERE id = ?").bind(id).first();
+        if (dono && (dono.usuario_id !== u.id || dono.app !== b.app)) return erro("Arquivo não encontrado.", 404);
+        if (!dono) id = null;   // passou do prazo e foi apagado: vira um arquivo novo
+      }
+      const em = agora();
+      if (!id) id = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+      await env.ARQUIVOS.put("pacote/" + id, await cifrar(env, b.conteudo));
+      await env.DB.prepare("INSERT INTO pk_arquivos (id, usuario_id, app, nome, bytes, criado_em, atualizado_em, avisado) VALUES (?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, bytes = excluded.bytes, atualizado_em = excluded.atualizado_em, avisado = 0")
+        .bind(id, u.id, b.app, await cifrar(env, nome), b.conteudo.length, em, em).run();
+      return json({ id, atualizadoEm: em, expiraEm: expiraEm(em) });
+    }
+    if (rota === "pk/arquivo" && m === "DELETE") {
+      const id = url.searchParams.get("id") || "";
+      if (!idOk(id)) return erro("Arquivo inválido.");
+      const x = await env.DB.prepare("SELECT id FROM pk_arquivos WHERE id = ? AND usuario_id = ?").bind(id, u.id).first();
+      if (x) { await env.ARQUIVOS.delete("pacote/" + id); await env.DB.prepare("DELETE FROM pk_arquivos WHERE id = ?").bind(id).run(); }
+      return json({ ok: true });
+    }
+    return erro("Caminho inválido", 404);
+  }
+
   // ---------- Smart Talent: painéis, slides e fluxogramas de cada usuário (só o dono vê, tudo cifrado) ----------
   // Cada "chave" guarda um documento JSON (lista de colaboradores, abas, uma apresentação…).
   // Imagens dos slides ficam como chaves "img:<id>" e só são lidas quando pedidas.
   if (rota.startsWith("talent")) {
+    if (ctx?.waitUntil) ctx.waitUntil(limparPacote(env).catch(e => console.error(e)));
+    if (rota === "talent/tudo" && m === "GET") {   // cópia completa para baixar (painéis + imagens)
+      const r = await env.DB.prepare("SELECT chave, dados FROM talent WHERE usuario_id = ?").bind(u.id).all();
+      const docs = {}, imgs = {};
+      for (const x of r.results || []) {
+        const v = await decifrar(env, x.dados);
+        if (x.chave.startsWith("img:")) imgs[x.chave.slice(4)] = v; else docs[x.chave] = v;
+      }
+      return json({ versao: 1, app: "smart-talent", em: agora(), docs, imgs });
+    }
+    if (rota === "talent/prazo" && m === "GET") {
+      const x = await env.DB.prepare("SELECT MAX(atualizado_em) AS ult FROM talent WHERE usuario_id = ?").bind(u.id).first();
+      return json({ atualizadoEm: x?.ult || null, expiraEm: x?.ult ? expiraEm(x.ult) : null, dias: PACOTE_DIAS });
+    }
     const chaveOk = k => typeof k === "string" && /^[A-Za-z0-9._:\-]{1,120}$/.test(k);
     if (rota === "talent" && m === "GET") {
       const r = await env.DB.prepare("SELECT chave, dados FROM talent WHERE usuario_id = ? AND chave NOT LIKE 'img:%'").bind(u.id).all();
@@ -1431,6 +1546,7 @@ async function api(req, env, url) {
       if (b.dados.length > TALENT_MAX) return erro("Conteúdo grande demais para salvar (limite de 1,2 MB por item).", 413);
       await env.DB.prepare("INSERT INTO talent (usuario_id, chave, dados, atualizado_em) VALUES (?, ?, ?, ?) ON CONFLICT(usuario_id, chave) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em")
         .bind(u.id, b.chave, await cifrar(env, b.dados), agora()).run();
+      await env.DB.prepare("DELETE FROM pk_avisos WHERE usuario_id = ? AND alvo = 'talent'").bind(u.id).run();
       return json({ ok: true });
     }
     if (rota === "talent" && m === "DELETE") {
@@ -2011,6 +2127,12 @@ async function api(req, env, url) {
       if (x.tipo === "acesso") {
         let a = {}; try { a = JSON.parse(await decifrar(env, x.ref || "")); } catch { }
         itens.push({ id: x.id, tipo: x.tipo, postId: 0, ref: "", criadoEm: x.criado_em, lida: !!x.lida, de: 0, nome: "Novo acesso à sua conta", trecho: [a.aparelho, a.local].filter(Boolean).join(" · ") });
+        continue;
+      }
+      if (x.tipo === "expira") {
+        let a = {}; try { a = JSON.parse(await decifrar(env, x.ref || "")); } catch { }
+        const app = a.app === "talent" ? "Smart Talent" : (PACOTE_APPS[a.app] || "Pacote Smart");
+        itens.push({ id: x.id, tipo: x.tipo, postId: 0, ref: (PACOTE_ROTA[a.app] || "pacote-smart") + (a.id ? "?arquivo=" + a.id : ""), criadoEm: x.criado_em, lida: !!x.lida, de: 0, nome: a.nome || "Arquivo", trecho: app });
         continue;
       }
       if (x.tipo === "aniversario") {

@@ -24,7 +24,7 @@
                         <li><b>Senha e código de recuperação:</b> só embaralhados (hash). Ninguém consegue lê-los, nem o administrador.</li>
                         <li><b>Equipes:</b> nome, admissão e nascimento dos colaboradores, registros do One a One, férias e day off, cadastrados pelas lideranças e coordenações.</li>
                         <li><b>O que você escreve:</b> mensagens, grupos, Smart Notes e publicações do feed.</li>
-                        <li><b>Smart Talent:</b> os painéis que você monta, como volume, metas, qualidade e parecer de cada colaborador, além de slides e fluxogramas.</li>
+                        <li><b>Pacote Smart:</b> os documentos, planilhas e apresentações que você edita no Smart Write, Math e Screen, e os painéis do Smart Talent (volume, metas, qualidade e parecer de cada colaborador, slides e fluxogramas).</li>
                     </ul>
                 </section>
 
@@ -45,6 +45,8 @@
                     <ul>
                         <li><b>Conversas:</b> apagadas depois de 10 dias.</li>
                         <li><b>Grupos:</b> somem ao vencer, em até 5 dias.</li>
+                        <li><b>Smart Write, Math, Screen e Talent:</b> apagados 30 dias depois da última edição, com aviso no sininho 3 dias antes. Dá para baixar antes.</li>
+                        <li><b>Smart Note:</b> fica até você apagar.</li>
                         <li><b>Registro de segurança</b> (entradas, IP, local aproximado e aparelho): 6 meses.</li>
                         <li><b>Sessão:</b> expira em 12 horas, e a tela trava após 25 minutos sem uso.</li>
                         <li><b>Conta:</b> enquanto você usar o QSmart. Ao sair da área, o administrador a exclui.</li>
@@ -101,7 +103,7 @@
 @code {
     public const string Atualizado = "03/12/2026";
     /// <summary>Versão do texto: se mudar algo importante, troque aqui e todos verão o aviso de novo.</summary>
-    public const string Versao = "2026-12-03";
+    public const string Versao = "2026-12-03.2";
 
     /// <summary>Mostrado depois do login: precisa clicar em "Li e entendi" (não fecha clicando fora).</summary>
     [Parameter] public bool PedirCiente { get; set; }

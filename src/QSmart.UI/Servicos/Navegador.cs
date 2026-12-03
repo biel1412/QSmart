@@ -69,6 +69,7 @@ public sealed class Navegador
     public ValueTask DocNome(Microsoft.AspNetCore.Components.ElementReference el, string nome) => _js.InvokeVoidAsync("qsmart.doc.nome", el, nome);
     public ValueTask DocLimpo(Microsoft.AspNetCore.Components.ElementReference el) => _js.InvokeVoidAsync("qsmart.doc.limpo", el);
     public ValueTask<string> DocEstrutura(Microsoft.AspNetCore.Components.ElementReference el) => _js.InvokeAsync<string>("qsmart.doc.estrutura", el);
+    public ValueTask<string> DocHtml(Microsoft.AspNetCore.Components.ElementReference el) => _js.InvokeAsync<string>("qsmart.doc.html", el);
     public ValueTask<string> DocRascunho() => _js.InvokeAsync<string>("qsmart.doc.rascunho");
     public ValueTask DocApagarRascunho() => _js.InvokeVoidAsync("qsmart.doc.apagarRascunho");
     public ValueTask DocImprimir() => _js.InvokeVoidAsync("qsmart.doc.imprimir");

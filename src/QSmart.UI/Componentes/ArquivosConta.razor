@@ -1,0 +1,90 @@
+@* "Meus arquivos" do Pacote Smart: o que está guardado na conta, com abrir, baixar, excluir e quantos dias faltam *@
+@inject Estado E
+
+<div class="ac-fundo" @onclick="Fechar">
+    <div class="ac-janela" role="dialog" aria-modal="true" aria-labelledby="ac-tit" style="--c:@Cor" @onclick:stopPropagation="true">
+        <header>
+            <span class="ac-ic"><Icone Nome="pasta" Tamanho="20" /></span>
+            <div>
+                <h2 id="ac-tit">Meus arquivos · @Nome</h2>
+                <small>Salvos na sua conta, criptografados. Cada arquivo é apagado @ArquivoNaConta.Dias dias depois da última edição; baixe antes o que quiser guardar.</small>
+            </div>
+            <button class="ac-x" title="Fechar" @onclick="Fechar"><Icone Nome="x" Tamanho="18" /></button>
+        </header>
+        <div class="ac-corpo">
+            @if (_carregando) { <p class="ac-vazio"><span class="ia-spin pequeno"></span> Abrindo a lista…</p> }
+            else if (_erro != "") { <p class="ac-vazio">@_erro</p> }
+            else if (_lista.Count == 0) { <p class="ac-vazio">Nenhum arquivo salvo ainda. O que você criar ou abrir aqui fica salvo sozinho.</p> }
+            else
+            {
+                @foreach (var a in _lista)
+                {
+                    var d = a.DiasRestantes;
+                    <div class="ac-item @(a.Id == Atual ? "atual" : "")">
+                        <span class="ac-item-ic"><Icone Nome="@Icone" Tamanho="18" /></span>
+                        <span class="ac-item-nome">
+                            <b>@a.Nome</b>
+                            <small>editado @Quando(a.AtualizadoEm) · @Tamanho(a.Bytes)@(a.Id == Atual ? " · aberto agora" : "")</small>
+                        </span>
+                        <span class="ac-prazo @(d <= 3 ? "perto" : d <= 7 ? "meio" : "")" title="Apagado em @a.ExpiraEm.ToLocalTime().ToString("dd/MM/yyyy")">
+                            @(d == 0 ? "apaga hoje" : d == 1 ? "apaga amanhã" : $"apaga em {d} dias")
+                        </span>
+                        <span class="ac-bts">
+                            @if (a.Id != Atual) { <button title="Abrir" @onclick="() => OnAbrir.InvokeAsync(a.Id)"><Icone Nome="pasta" Tamanho="15" /> Abrir</button> }
+                            <button title="Baixar para o computador" @onclick="() => Baixar(a)" disabled="@(_baixando == a.Id)"><Icone Nome="download" Tamanho="15" /> @(_baixando == a.Id ? "Gerando…" : "Baixar")</button>
+                            <button class="ac-lixo" title="Excluir da conta" @onclick="() => Excluir(a)"><Icone Nome="lixo" Tamanho="15" /></button>
+                        </span>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string App { get; set; } = "";
+    [Parameter] public string Nome { get; set; } = "";
+    [Parameter] public string Icone { get; set; } = "documento";
+    [Parameter] public string Cor { get; set; } = "#2563EB";
+    [Parameter] public string? Atual { get; set; }
+    [Parameter] public EventCallback<string> OnAbrir { get; set; }
+    [Parameter] public EventCallback<string> OnBaixar { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    List<ArquivoConta> _lista = new();
+    bool _carregando = true;
+    string _erro = "", _baixando = "";
+
+    protected override async Task OnInitializedAsync() => await Carregar();
+
+    async Task Carregar()
+    {
+        _carregando = true;
+        (_lista, _erro) = await ArquivoNaConta.Lista(E, App);
+        _carregando = false;
+    }
+
+    async Task Baixar(ArquivoConta a)
+    {
+        _baixando = a.Id; StateHasChanged();
+        try { await OnBaixar.InvokeAsync(a.Id); } finally { _baixando = ""; }
+    }
+
+    async Task Excluir(ArquivoConta a)
+    {
+        if (!await E.Janelas.Pergunta(Nome, $"Excluir “{a.Nome}” da sua conta? Isso não pode ser desfeito.")) return;
+        var r = await ArquivoNaConta.Apagar(E, a.Id);
+        if (!r.Ok) { await E.Janelas.Erro(Nome, r.Erro == "" ? "Não consegui excluir." : r.Erro); return; }
+        _lista.Remove(a);
+    }
+
+    Task Fechar() => OnFechar.InvokeAsync();
+
+    static string Quando(DateTime utc)
+    {
+        var d = utc.ToLocalTime();
+        return d.Date == DateTime.Today ? $"hoje às {d:HH:mm}" : d.Date == DateTime.Today.AddDays(-1) ? $"ontem às {d:HH:mm}" : d.ToString("dd/MM 'às' HH:mm");
+    }
+
+    static string Tamanho(long b) => b < 1024 ? $"{b} B" : b < 1024 * 1024 ? $"{b / 1024} KB" : $"{b / 1024.0 / 1024.0:0.0} MB".Replace('.', ',');
+}

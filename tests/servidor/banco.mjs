@@ -34,7 +34,7 @@ export function novoAmbiente() {
   const env = {
     DB: { prepare: s => new St(s), batch: async l => { const o = []; for (const s of l) o.push(await s.run()); return o; } },
     CHAVE_DADOS: "fAicjbbyghWzU6Ykyd21dO7L5gO4Kw0rjBybu9POiw8=", // chave só de teste
-    CHAVE_GROQ: "gsk_teste", CHAVE_PORTAL: "",
+    CHAVE_GROQ: "gsk_teste", CHAVE_PORTAL: "", PACOTE_LIMPEZA_SEMPRE: "1",
     ARQUIVOS: {
       put: async (k, body) => { const b = Buffer.from(await new Response(body).arrayBuffer()); arquivos.set(k, b); return { size: b.length }; },
       get: async k => { const b = arquivos.get(k); return b ? { body: b, size: b.length } : null; },
@@ -42,7 +42,7 @@ export function novoAmbiente() {
       list: async () => ({ objects: [...arquivos].map(([key, b]) => ({ key, size: b.length, uploaded: new Date() })), truncated: false }),
     },
   };
-  return { db, env };
+  return { db, env, arquivos };
 }
 
 // Cliente simples: chama o worker como o navegador chamaria.
@@ -51,8 +51,10 @@ export function cliente(worker, env, ip = "10.0.0.1") {
     const h = { "Origin": "http://127.0.0.1:5199", "CF-Connecting-IP": ip, "User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/130", ...cabecalhos };
     if (corpo !== undefined) h["Content-Type"] = "application/json";
     if (token) h["Authorization"] = "Bearer " + token;
+    const fila = [];
     const r = await worker.fetch(new Request("http://teste" + caminho, { method: metodo, headers: h, body: corpo === undefined ? undefined : JSON.stringify(corpo) }),
-      env, { waitUntil: p => Promise.resolve(p).catch(() => { }) });
+      env, { waitUntil: p => fila.push(Promise.resolve(p).catch(() => { })) });
+    await Promise.all(fila);   // espera o que o servidor deixou rodando em segundo plano (limpezas)
     let dados = null; try { dados = await r.json(); } catch { }
     return { status: r.status, dados, headers: r.headers };
   };

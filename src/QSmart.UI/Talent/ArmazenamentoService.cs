@@ -135,6 +135,46 @@ public sealed class ArmazenamentoService(IJSRuntime js, Estado e) : IAsyncDispos
 
     public Task ImgRemover(string id) => e.Conta.Chamar("DELETE", "talent/img?id=" + Uri.EscapeDataString(id));
 
+    // ---------- prazo, cópia completa e restauração ----------
+
+    /// <summary>Quando os painéis serão apagados se ninguém editar (30 dias depois da última edição).</summary>
+    public async Task<(DateTime? expira, int dias)> Prazo()
+    {
+        var r = await e.Conta.Chamar("GET", "talent/prazo");
+        var dias = r.Json?["dias"]?.GetValue<int>() ?? 30;
+        return (DateTime.TryParse(r.Json?["expiraEm"]?.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var d) ? d : null, dias);
+    }
+
+    /// <summary>Tudo do Smart Talent (painéis, slides, fluxogramas e imagens) num JSON para guardar no computador.</summary>
+    public async Task<string> ExportarTudo()
+    {
+        await Enviar();
+        var r = await e.Conta.Chamar("GET", "talent/tudo");
+        if (!r.Ok || r.Json is null) throw new InvalidOperationException(r.Erro == "" ? "Não consegui gerar a cópia." : r.Erro);
+        return r.Json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>Volta uma cópia baixada antes (substitui o que tiver o mesmo nome; o resto continua).</summary>
+    public async Task<int> RestaurarTudo(string json)
+    {
+        var j = JsonNode.Parse(json) as JsonObject;
+        if (j?["app"]?.GetValue<string>() != "smart-talent" || j["docs"] is not JsonObject docs)
+            throw new InvalidOperationException("Este arquivo não é uma cópia do Smart Talent.");
+        var n = 0;
+        foreach (var (k, v) in docs)
+        {
+            if (v is null) continue;
+            var r = await e.Conta.Chamar("POST", "talent", new JsonObject { ["chave"] = k, ["dados"] = v.GetValue<string>() });
+            if (!r.Ok) throw new InvalidOperationException(r.Erro == "" ? "Não consegui restaurar." : r.Erro);
+            n++;
+        }
+        if (j["imgs"] is JsonObject imgs)
+            foreach (var (k, v) in imgs)
+                if (v is not null) await ImgSalvar(k, v.GetValue<string>());
+        Esquecer();
+        return n;
+    }
+
     // ---------- preferências de tela (navegador) ----------
 
     public async Task<string?> LerTextoAsync(string chave) => await js.InvokeAsync<string?>("insimatch.ler", chave);

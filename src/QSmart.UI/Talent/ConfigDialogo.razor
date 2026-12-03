@@ -42,7 +42,17 @@
             </div>
 
             <div class="form-grupo">Seus dados</div>
-            <p class="dica">Painéis, slides, fluxogramas e imagens ficam salvos na sua conta do QSmart, criptografados. Só você vê.</p>
+            <p class="dica">Painéis, slides, fluxogramas e imagens ficam salvos na sua conta do QSmart, criptografados, e só você vê.
+                Eles são apagados <strong>@_dias dias depois da última edição</strong>@(_expira is { } x ? $" (hoje, seria em {x.ToLocalTime():dd/MM/yyyy})" : "").
+                Qualquer edição renova o prazo. Baixe uma cópia para guardar o que quiser manter.</p>
+            <div class="cfg-dados">
+                <button class="btn" @onclick="BaixarTudo" disabled="@_ocupado"><IconeSvg Id="documento" Classe="btn-ico" /> @(_ocupado ? "Aguarde…" : "Baixar tudo (.json)")</button>
+                <label class="btn @(_ocupado ? "desabilitado" : "")">
+                    Restaurar de um arquivo
+                    <InputFile OnChange="Restaurar" accept=".json,application/json" style="display:none" />
+                </label>
+            </div>
+            @if (_msg != "") { <p class="dica">@_msg</p> }
 
             <div class="dialogo-acoes">
                 <button class="btn" @onclick="Restaurar">Restaurar padrão</button>
@@ -65,6 +75,48 @@
     {
         ("individual", "Individual")
     };
+
+    [Inject] private ArmazenamentoService Armazenamento { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+    private DateTime? _expira;
+    private int _dias = 30;
+    private bool _ocupado;
+    private string _msg = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { (_expira, _dias) = await Armazenamento.Prazo(); } catch { }
+    }
+
+    private async Task BaixarTudo()
+    {
+        _ocupado = true; _msg = "";
+        try
+        {
+            var json = await Armazenamento.ExportarTudo();
+            await JS.InvokeVoidAsync("insimatch.baixar", $"smart-talent-copia-{DateTime.Now:yyyy-MM-dd}.json", json, "application/json;charset=utf-8");
+            _msg = "Cópia baixada. Guarde o arquivo: com ele dá para restaurar tudo depois.";
+        }
+        catch (Exception ex) { _msg = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private async Task Restaurar(InputFileChangeEventArgs e)
+    {
+        _ocupado = true; _msg = "";
+        try
+        {
+            using var sr = new StreamReader(e.File.OpenReadStream(60_000_000));
+            var n = await Armazenamento.RestaurarTudo(await sr.ReadToEndAsync());
+            _msg = $"Restaurado ({n} itens). Abrindo de novo…";
+            StateHasChanged();
+            await Task.Delay(600);
+            Nav.NavigateTo(Nav.Uri, forceLoad: true);
+        }
+        catch (Exception ex) { _msg = ex.Message; }
+        finally { _ocupado = false; }
+    }
 
     private Configuracoes C = new();
     private bool Iniciado;

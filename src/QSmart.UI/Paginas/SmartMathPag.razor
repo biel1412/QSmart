@@ -12,9 +12,10 @@
         <span class="sw-logo sm-logo"><Icone Nome="grade-planilha" Tamanho="20" /></span>
         <div class="sw-nome">
             <input value="@_nome" @onchange="MudarNome" title="Nome do arquivo" spellcheck="false" />
-            <small>@(_sujo ? (_rascunhoOk ? "alterações guardadas neste navegador · salve para gerar o .xlsx" : "alterações não salvas") : _status)</small>
+            <small>@(_conta?.Status is { Length: > 0 } st ? st : _sujo ? (_rascunhoOk ? "alterações guardadas neste navegador" : "alterações não salvas") : _status)</small>
         </div>
         <span class="mola"></span>
+        <button class="sw-bt" @onclick="() => _arquivos = true" title="Planilhas salvas na sua conta (ficam 30 dias depois da última edição)"><Icone Nome="pasta" Tamanho="16" /> Meus arquivos</button>
         <button class="sw-bt" @onclick="Nova" title="Planilha em branco"><Icone Nome="mais" Tamanho="16" /> Nova</button>
         <label class="sw-bt" title="Abrir uma planilha do Excel (.xlsx) ou um .csv do seu computador">
             <Icone Nome="upload" Tamanho="16" /> Abrir
@@ -23,6 +24,12 @@
         <button class="sw-bt @(_painelGraf ? "on" : "")" @onclick="() => _painelGraf = !_painelGraf" title="Gráficos desta aba"><Icone Nome="evolucao" Tamanho="16" /> Gráficos @(F.Graficos.Count > 0 ? $"({F.Graficos.Count})" : "")</button>
         <button class="sw-bt pri" @onclick="Salvar" disabled="@_salvando" title="Baixar como arquivo do Excel (Ctrl+S)"><Icone Nome="download" Tamanho="16" /> @(_salvando ? "Gerando…" : "Salvar .xlsx")</button>
     </header>
+
+    @if (_arquivos)
+    {
+        <ArquivosConta App="math" Nome="Smart Math" Icone="grade-planilha" Cor="#059669" Atual="@_conta?.Id"
+                       OnAbrir="AbrirDaConta" OnBaixar="BaixarDaConta" OnFechar="() => _arquivos = false" />
+    }
 
     @if (_recuperar != null)
     {
@@ -269,7 +276,8 @@
     bool _painelGraf;
     // arquivo
     string _nome = "Planilha sem título", _status = "planilha nova";
-    bool _sujo, _rascunhoOk, _salvando;
+    bool _sujo, _rascunhoOk, _salvando, _arquivos;
+    ArquivoNaConta _conta = null!;
     (string nome, string json, string quando)? _recuperar;
     // desfazer
     readonly List<(int fi, Folha f)> _desfazer = new(), _refazer = new();
@@ -288,7 +296,9 @@
     protected override async Task OnInitializedAsync()
     {
         _ref = DotNetObjectReference.Create(this);
+        _conta = new ArquivoNaConta(E, "math", () => Task.FromResult(XlsxPasta.ParaJson(_p)), () => _nome, () => InvokeAsync(StateHasChanged));
         _calc = new Formula.Calc(_p);
+        if (ArquivoNaConta.IdDoEndereco(Rotas.Uri) is { } doAviso) { await AbrirDaConta(doAviso); return; }
         Selecionar(0, 0, false);
         Recontar();
         try
@@ -351,6 +361,7 @@
         try { await Task.Delay(900, cts.Token); } catch { return; }
         var j = new System.Text.Json.Nodes.JsonObject { ["nome"] = _nome, ["em"] = DateTime.UtcNow.ToString("o"), ["pasta"] = XlsxPasta.ParaJson(_p) };
         _rascunhoOk = await E.Nav.LsSet(Rascunho, j.ToJsonString());
+        _conta.Agendar();
         StateHasChanged();
     }
 
@@ -1049,7 +1060,40 @@
         await GuardarRascunho();
     }
 
-    async Task<bool> PodeTrocar() => !_sujo || await J.Pergunta("Smart Math", "A planilha atual tem alterações que não foram salvas em .xlsx. Continuar mesmo assim?");
+    async Task<bool> PodeTrocar()
+    {
+        if (!_sujo) return true;
+        if (_conta.Id != null) { await _conta.SalvarSePendente(); if (!_conta.Pendente) return true; }
+        return await J.Pergunta("Smart Math", "A planilha atual tem alterações que não foram salvas. Continuar mesmo assim?");
+    }
+
+    async Task AbrirDaConta(string id)
+    {
+        _arquivos = false;
+        if (!await PodeTrocar()) return;
+        var a = await ArquivoNaConta.Abrir(E, id);
+        if (a is not { } x) { await J.Aviso("Smart Math", "Não encontrei essa planilha na sua conta. Ela pode ter passado do prazo de 30 dias."); return; }
+        try { Carregar(XlsxPasta.DeJson(x.conteudo), x.nome, "aberta da sua conta"); }
+        catch (Exception ex) { await J.Erro("Smart Math", "Não consegui abrir: " + ex.Message); return; }
+        await _conta.Usar(id, x.atualizado);
+        _recuperar = null;
+        await E.Nav.LsDel(Rascunho);
+        StateHasChanged();
+    }
+
+    async Task BaixarDaConta(string id)
+    {
+        if (id == _conta.Id) { await Salvar(); return; }
+        var a = await ArquivoNaConta.Abrir(E, id);
+        if (a is not { } x) { await J.Aviso("Smart Math", "Não encontrei essa planilha na sua conta."); return; }
+        try
+        {
+            var bytes = XlsxPasta.Gravar(XlsxPasta.DeJson(x.conteudo));
+            var nome = string.Concat(x.nome.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+            await E.Nav.Baixar((nome == "" ? "Planilha" : nome) + ".xlsx", bytes, Navegador.MimeXlsx);
+        }
+        catch (Exception ex) { await J.Erro("Baixar", "Não consegui gerar o arquivo: " + ex.Message); }
+    }
 
     void Carregar(Pasta p, string nome, string status)
     {
@@ -1066,6 +1110,7 @@
         if (!await PodeTrocar()) return;
         Carregar(new Pasta(), "Planilha sem título", "planilha nova");
         await E.Nav.LsDel(Rascunho);
+        await _conta.Novo();
     }
 
     async Task Abrir(InputFileChangeEventArgs e)
@@ -1091,6 +1136,8 @@
             else p = XlsxPasta.Ler(bytes);
             Carregar(p, Path.GetFileNameWithoutExtension(f.Name), $"aberto de {f.Name}");
             _recuperar = null;
+            await _conta.Novo();
+            _sujo = true; await _conta.Salvar();
             _ = E.Conta.Registrar("math.abrir", true);
         }
         catch (Exception ex) { await J.Erro("Abrir planilha", "Não consegui abrir esse arquivo: " + ex.Message); }
@@ -1108,6 +1155,7 @@
             await E.Nav.Baixar((nome == "" ? "Planilha" : nome) + ".xlsx", bytes, Navegador.MimeXlsx);
             _sujo = false; _status = $"salvo em Downloads às {DateTime.Now:HH:mm}";
             await E.Nav.LsDel(Rascunho);
+            await _conta.SalvarSePendente();
             _ = E.Conta.Registrar("math.salvar", true);
         }
         catch (Exception ex) { await J.Erro("Salvar .xlsx", "Não consegui gerar o arquivo: " + ex.Message); }
@@ -1117,15 +1165,16 @@
     async Task Recuperar()
     {
         if (_recuperar is not { } r) return;
-        try { Carregar(XlsxPasta.DeJson(r.json), r.nome, ""); _sujo = true; }
+        try { Carregar(XlsxPasta.DeJson(r.json), r.nome, ""); _sujo = true; if (await _conta.Lembrado() is { } id) await _conta.Usar(id); _conta.Agendar(); }
         catch { await J.Aviso("Smart Math", "Não consegui recuperar a planilha."); }
         _recuperar = null;
     }
 
-    async Task Descartar() { _recuperar = null; await E.Nav.LsDel(Rascunho); }
+    async Task Descartar() { _recuperar = null; await E.Nav.LsDel(Rascunho); await _conta.Novo(); }
 
     public override void Dispose()
     {
+        _ = _conta?.SalvarSePendente();
         base.Dispose();
         if (_montado) { try { _ = E.Nav.GradeDesmontar(_grade); } catch { } }
         _ = Task.Delay(3000).ContinueWith(_ => _ref?.Dispose());

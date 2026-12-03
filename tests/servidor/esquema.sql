@@ -29,3 +29,7 @@ CREATE TABLE IF NOT EXISTS chat_presenca (usuario_id INTEGER PRIMARY KEY, em TEX
 CREATE TABLE IF NOT EXISTS dayoff (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pendente', lider_id INTEGER NOT NULL, lideranca TEXT NOT NULL DEFAULT '', coordenacao TEXT NOT NULL DEFAULT '', dados TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL, decidido_por INTEGER, decidido_em TEXT);
 CREATE TABLE IF NOT EXISTS uso_dia (dia TEXT NOT NULL, chave TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (dia, chave)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS talent (usuario_id INTEGER NOT NULL, chave TEXT NOT NULL, dados TEXT NOT NULL, atualizado_em TEXT, PRIMARY KEY (usuario_id, chave));
+CREATE TABLE IF NOT EXISTS pk_arquivos (id TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, app TEXT NOT NULL, nome TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, criado_em TEXT, atualizado_em TEXT NOT NULL, avisado INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS pk_arquivos_usuario ON pk_arquivos (usuario_id, app);
+CREATE INDEX IF NOT EXISTS pk_arquivos_atualizado ON pk_arquivos (atualizado_em);
+CREATE TABLE IF NOT EXISTS pk_avisos (usuario_id INTEGER NOT NULL, alvo TEXT NOT NULL, em TEXT, PRIMARY KEY (usuario_id, alvo));

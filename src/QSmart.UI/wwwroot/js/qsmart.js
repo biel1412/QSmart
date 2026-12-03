@@ -626,6 +626,7 @@
     },
     carregar(el, html, nome) { const st = docs.get(el); el.innerHTML = limpar(html) || "<p><br></p>"; if (st) { st.nome = nome; st.sujo = false; st.contar(); } el.closest(".sw-mesa")?.scrollTo(0, 0); },
     html(el) { return el ? el.innerHTML : ""; },
+    html(el) { return el ? el.innerHTML : ""; },
     rascunho() { try { return localStorage.getItem(DOC_RASCUNHO) || ""; } catch { return ""; } },
     apagarRascunho() { try { localStorage.removeItem(DOC_RASCUNHO); } catch { } },
     imprimir() { document.body.classList.add("sw-imprimindo"); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove("sw-imprimindo"), 500); }, 50); },

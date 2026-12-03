@@ -9,9 +9,10 @@
         <span class="sw-logo"><Icone Nome="documento" Tamanho="20" /></span>
         <div class="sw-nome">
             <input value="@_nome" @onchange="MudarNome" title="Nome do arquivo" spellcheck="false" />
-            <small>@(_sujo ? (_rascunhoOk ? "alterações guardadas neste navegador · salve para gerar o .docx" : "alterações não salvas") : _status)</small>
+            <small>@(_conta?.Status is { Length: > 0 } st ? st : _sujo ? (_rascunhoOk ? "alterações guardadas neste navegador" : "alterações não salvas") : _status)</small>
         </div>
         <span class="mola"></span>
+        <button class="sw-bt" @onclick="() => _arquivos = true" title="Documentos salvos na sua conta (ficam 30 dias depois da última edição)"><Icone Nome="pasta" Tamanho="16" /> Meus arquivos</button>
         <button class="sw-bt" @onclick="Novo" title="Documento em branco"><Icone Nome="mais" Tamanho="16" /> Novo</button>
         <label class="sw-bt" title="Abrir um arquivo do Word (.docx) ou de texto (.txt) do seu computador">
             <Icone Nome="upload" Tamanho="16" /> Abrir
@@ -20,6 +21,12 @@
         <button class="sw-bt" @onclick="Imprimir" title="Imprimir ou salvar em PDF (Ctrl+P)"><Icone Nome="pdf" Tamanho="16" /> Imprimir / PDF</button>
         <button class="sw-bt pri" @onclick="Salvar" disabled="@_salvando" title="Baixar como arquivo do Word (Ctrl+S)"><Icone Nome="download" Tamanho="16" /> @(_salvando ? "Gerando…" : "Salvar .docx")</button>
     </header>
+
+    @if (_arquivos)
+    {
+        <ArquivosConta App="write" Nome="Smart Write" Icone="documento" Cor="#2563EB" Atual="@_conta?.Id"
+                       OnAbrir="AbrirDaConta" OnBaixar="BaixarDaConta" OnFechar="() => _arquivos = false" />
+    }
 
     @if (_recuperar != null)
     {
@@ -111,13 +118,17 @@
     ElementReference _ed, _barra, _arq;
     DotNetObjectReference<SmartWritePag>? _ref;
     string _nome = "Documento sem título", _status = "documento novo";
-    bool _sujo, _rascunhoOk, _salvando, _montado;
+    bool _sujo, _rascunhoOk, _salvando, _montado, _arquivos;
+    ArquivoNaConta _conta = null!;
+    string? _abrirDepois;
     int _palavras, _caracteres, _paginas = 1, _zoom = 100, _chaveArq;
     (string nome, string html, string quando)? _recuperar;
 
     protected override async Task OnInitializedAsync()
     {
         _ref = DotNetObjectReference.Create(this);
+        _conta = new ArquivoNaConta(E, "write", async () => await E.Nav.DocHtml(_ed), () => _nome, () => InvokeAsync(StateHasChanged));
+        if (ArquivoNaConta.IdDoEndereco(Rotas.Uri) is { } doAviso) { _abrirDepois = doAviso; return; }   // abre depois que o editor estiver montado
         try
         {
             var r = await E.Nav.DocRascunho();
@@ -138,11 +149,15 @@
 
     protected override async Task OnAfterRenderAsync(bool primeira)
     {
-        if (primeira) { await E.Nav.DocMontar(_ed, _barra, _arq, _ref!, "", _nome); _montado = true; }
+        if (primeira)
+        {
+            await E.Nav.DocMontar(_ed, _barra, _arq, _ref!, "", _nome); _montado = true;
+            if (_abrirDepois is { } id) { _abrirDepois = null; await AbrirDaConta(id); }
+        }
     }
 
     [JSInvokable] public void Contagem(int palavras, int caracteres, int paginas) { _palavras = palavras; _caracteres = caracteres; _paginas = paginas; StateHasChanged(); }
-    [JSInvokable] public void Rascunho(bool ok) { if (_rascunhoOk != ok) { _rascunhoOk = ok; StateHasChanged(); } }
+    [JSInvokable] public void Rascunho(bool ok) { _conta.Agendar(); if (_rascunhoOk != ok) { _rascunhoOk = ok; StateHasChanged(); } }
     [JSInvokable] public void Sujo() { _sujo = true; StateHasChanged(); }
     [JSInvokable] public async Task AtalhoSalvar() => await Salvar();
 
@@ -154,12 +169,36 @@
         if (n.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) n = n[..^5];
         _nome = n == "" ? "Documento sem título" : n;
         await E.Nav.DocNome(_ed, _nome);
+        if (_conta.Id != null || _sujo) _conta.Agendar();
     }
 
     async Task<bool> PodeTrocar()
     {
         if (!_sujo) return true;
-        return await J.Pergunta("Smart Write", "O documento atual tem alterações que não foram salvas em .docx. Continuar mesmo assim?");
+        if (_conta.Id != null) { await _conta.SalvarSePendente(); if (!_conta.Pendente) return true; }
+        return await J.Pergunta("Smart Write", "O documento atual tem alterações que não foram salvas. Continuar mesmo assim?");
+    }
+
+    async Task AbrirDaConta(string id)
+    {
+        _arquivos = false;
+        if (!await PodeTrocar()) return;
+        var a = await ArquivoNaConta.Abrir(E, id);
+        if (a is not { } x) { await J.Aviso("Smart Write", "Não encontrei esse documento na sua conta. Ele pode ter passado do prazo de 30 dias."); return; }
+        _nome = x.nome;
+        await E.Nav.DocCarregar(_ed, x.conteudo, _nome);
+        await E.Nav.DocLimpo(_ed);
+        _sujo = false; _status = "aberto da sua conta"; _recuperar = null;
+        await _conta.Usar(id, x.atualizado);
+        await E.Nav.DocApagarRascunho();
+        StateHasChanged();
+    }
+
+    /// <summary>Baixar como .docx: o documento é aberto no editor e salvo (o Word precisa da estrutura montada na tela).</summary>
+    async Task BaixarDaConta(string id)
+    {
+        if (id != _conta.Id) await AbrirDaConta(id);
+        if (id == _conta.Id) await Salvar();
     }
 
     async Task Novo()
@@ -169,6 +208,7 @@
         await E.Nav.DocCarregar(_ed, "", _nome);
         await E.Nav.DocLimpo(_ed);
         _sujo = false;
+        await _conta.Novo();
     }
 
     async Task Abrir(InputFileChangeEventArgs e)
@@ -194,6 +234,8 @@
             await E.Nav.DocLimpo(_ed);
             _sujo = false; _status = $"aberto de {f.Name}";
             _recuperar = null;
+            await _conta.Novo();
+            await _conta.Salvar();
             _ = E.Conta.Registrar("write.abrir", true);
         }
         catch (Exception ex) { await J.Erro("Abrir documento", "Não consegui abrir esse arquivo: " + ex.Message); }
@@ -211,6 +253,7 @@
             await E.Nav.DocLimpo(_ed);
             _sujo = false; _status = $"salvo em Downloads às {DateTime.Now:HH:mm}";
             await E.Nav.DocApagarRascunho();
+            await _conta.SalvarSePendente();
             _ = E.Conta.Registrar("write.salvar", true);
         }
         catch (Exception ex) { await J.Erro("Salvar .docx", "Não consegui gerar o arquivo: " + ex.Message); }
@@ -227,12 +270,15 @@
         _nome = r.nome;
         await E.Nav.DocCarregar(_ed, r.html, _nome);
         _recuperar = null; _sujo = true; _status = "";
+        if (await _conta.Lembrado() is { } id) await _conta.Usar(id);
+        _conta.Agendar();
     }
 
-    async Task Descartar() { _recuperar = null; await E.Nav.DocApagarRascunho(); }
+    async Task Descartar() { _recuperar = null; await E.Nav.DocApagarRascunho(); await _conta.Novo(); }
 
     public override void Dispose()
     {
+        _ = _conta?.SalvarSePendente();
         base.Dispose();
         if (_montado) { try { _ = E.Nav.DocDesmontar(_ed); } catch { } }
         _ = Task.Delay(3000).ContinueWith(_ => _ref?.Dispose());
