@@ -9,24 +9,15 @@
         <BotaoArquivo Texto="Anexar lista de usuários" Variante="hero" Icone="usuarios" Aceita=".xlsx,.xls,.csv,.txt" AoEscolher="AbrirLista" />
         <BotaoArquivo Texto="Anexar compilado(s)" Variante="pri" Icone="upload" Aceita=".xlsx,.xlsm,.csv" Varios="true" Desativado="E.Carregando" AoEscolher="AbrirCompilado" />
     </Acoes>
-    <Kpis>
-        @{ var r = E.VolRes; var n = E.VolLista.Count; }
-        <Kpi Titulo="Usuários na lista" Cor="muted" Valor="@(n > 0 ? Fmt(n) : "—")" Detalhe="@(r != null ? E.VolListaNome : "")" />
-        <Kpi Titulo="Encontrados" Cor="green" Valor="@(r != null ? Fmt(r.Encontrados) : "—")"
-             Detalhe="@(r == null ? "" : "com pelo menos 1 registro" + (r.ZeradosNoDia.Count > 0 ? $" · {r.ZeradosNoDia.Count} sem registro neste dia" : ""))" />
-        <Kpi Titulo="Não encontrados" Cor="red" Valor="@(r != null ? Fmt(r.Nao.Count) : "—")" Detalhe="@(r == null ? "" : r.Nao.Count > 0 ? "não aparecem no compilado" : "todos encontrados")" />
-        <Kpi Titulo="Total executado" Cor="blue" Valor="@(r != null ? Fmt(r.Total) : "—")" Detalhe="@(r != null ? $"{Fv(n > 0 ? r.Total / (double)n : 0)} por usuário da lista" : "")" />
-        <Kpi Titulo="Participação no compilado" Cor="purple" Valor="@(r != null ? Fv(r.TotalBase > 0 ? r.Total * 100.0 / r.TotalBase : 0) + "%" : "—")" Detalhe="@(r != null ? "das linhas do compilado" : "")" />
-    </Kpis>
     <ChildContent>
-        <p class="muted">
-            <b>Compilado:</b> @(E.VolComp == null ? "nenhum anexado" : string.Join(", ", E.VolComp.Arquivos.Select(x => $"{x.nome} ({Fmt(x.linhas)} linhas)")) + $" · {Fmt(E.VolComp.Usuarios)} usuários no total")
-            &nbsp;·&nbsp; <b>Lista:</b> @(E.VolLista.Count > 0 ? $"{E.VolListaNome} ({Fmt(E.VolLista.Count)} usuários)" : "nenhuma (anexe uma planilha com os usuários ou cole a lista)")
-        </p>
-        <div class="barra-ferr">
-            <span class="rotulo">Dia</span>
-            <select class="campo" style="min-width:170px" value="@_dia" @onchange="MudarDia">
-                @if (E.VolComp == null) { <option value="">—</option> }
+        @{ var r = E.VolRes; }
+        <div class="vf-barra">
+            <div class="vf-fontes">
+                <span><Icone Nome="tabela" Tamanho="14" /> @(E.VolComp == null ? "Nenhum compilado anexado" : string.Join(", ", E.VolComp.Arquivos.Select(x => x.nome)) + $" · {Fmt(E.VolComp.Usuarios)} usuários")</span>
+                <span><Icone Nome="usuarios" Tamanho="14" /> @(E.VolLista.Count > 0 ? $"{E.VolListaNome} · {Fmt(E.VolLista.Count)} usuários" : "Nenhuma lista de usuários")</span>
+            </div>
+            <select class="campo" style="min-width:170px" value="@_dia" @onchange="MudarDia" aria-label="Dia">
+                @if (E.VolComp == null) { <option value="">Todos os dias</option> }
                 else if (E.VolComp.Dias.Count == 1) { <option value="">@Texto.Dmy(E.VolComp.Dias[0])</option> }
                 else
                 {
@@ -34,33 +25,131 @@
                     @foreach (var d in E.VolComp.Dias) { <option value="@d.ToString("yyyy-MM-dd")">@($"{Texto.Dmy(d)} ({Texto.DiaSemana(d)})")</option> }
                 }
             </select>
-            <span class="mola"></span>
             <label class="marcar"><input type="checkbox" @bind="_comLinhas" /> Exportar também as linhas de cada usuário</label>
         </div>
-        <div class="grade-32">
-            <Painel Titulo="Executado por usuário" Estilo="height:340px">
-                <BarrasLista Itens="_top" Total="@(_top.Count > 0 ? _top.Max(x => x.Item2) : 1)" Altura="270px"
-                             Vazio="@(E.VolComp == null ? "Falta o compilado" : E.VolLista.Count == 0 ? "Falta a lista de usuários" : "Nenhum usuário da lista no compilado")" />
-            </Painel>
-            <Painel Titulo="Não encontrados no compilado" Sangrar="true" Estilo="height:340px">
-                <Tabela Colunas="_colsNao" Linhas="_linhasNao" Altura="280px" />
-            </Painel>
-        </div>
-        <Painel Titulo="Por usuário" Nota="clique no título de uma coluna para ordenar" Sangrar="true">
-            <Tabela Colunas="_cols" Linhas="_linhas" Altura="560px" />
-        </Painel>
+
+        @if (r == null)
+        {
+            <div class="vf-vazio">
+                <Icone Nome="usuarios" Tamanho="30" />
+                <b>@(E.VolComp == null && E.VolLista.Count == 0 ? "Anexe o compilado e a lista de usuários" : E.VolComp == null ? "Falta anexar o compilado" : "Falta a lista de usuários")</b>
+                <span>Com os dois, aparece aqui quanto cada pessoa executou, em que processos e em que dias.</span>
+            </div>
+        }
+        else
+        {
+            var sel = Selecionado(r);
+            var maxT = Math.Max(1, r.Linhas.Count > 0 ? r.Linhas.Max(x => x.Total) : 1);
+            <div class="vf">
+                <aside class="vf-lista">
+                    <button class="vf-pessoa @(sel == null ? "on" : "")" @onclick="@(() => _sel = "*")">
+                        <span class="vf-av equipe"><Icone Nome="usuarios" Tamanho="15" /></span>
+                        <span class="vf-nome">Equipe toda<i style="width:100%"></i></span>
+                        <b>@Fmt(r.Total)</b>
+                    </button>
+                    <div class="vf-sep"></div>
+                    @foreach (var x in r.Linhas.Where(x => x.Achado))
+                    {
+                        var l = x;
+                        <button class="vf-pessoa @(sel == l ? "on" : "") @(l.Total == 0 ? "zero" : "")" @onclick="@(() => _sel = l.Chave)" title="@l.Usuario">
+                            <span class="vf-av">@Iniciais(l.Usuario)</span>
+                            <span class="vf-nome">@NomeBonito(l.Usuario)<i style="width:@((l.Total * 100.0 / maxT).ToString("0.#", CultureInfo.InvariantCulture))%"></i></span>
+                            <b>@Fmt(l.Total)</b>
+                        </button>
+                    }
+                    @if (r.Nao.Count > 0)
+                    {
+                        <div class="vf-fora">
+                            <span>@(r.Nao.Count == 1 ? "1 nome não está no compilado" : $"{r.Nao.Count} nomes não estão no compilado")</span>
+                            @foreach (var n in r.Nao)
+                            {
+                                <div><b>@n.Usuario</b>@if (n.Sugestao != "") { <small>parecido: @n.Sugestao.ToLowerInvariant()</small> }</div>
+                            }
+                        </div>
+                    }
+                </aside>
+
+                <section class="vf-perfil">
+                    @{
+                        var procs = sel == null ? SomaProcs(r) : sel.Procs;
+                        var serie = SerieDias(r, sel);
+                        var total = sel?.Total ?? r.Total;
+                        var fatias = Fatias(procs);
+                        var tot = Math.Max(1, fatias.Sum(f => f.n));
+                    }
+                    <header class="vf-cab">
+                        @if (sel == null)
+                        {
+                            <span class="vf-av grande equipe"><Icone Nome="usuarios" Tamanho="24" /></span>
+                            <div><h2>Equipe toda</h2><span>@($"{Fmt(E.VolLista.Count)} na lista · {Fmt(r.Encontrados)} com registro")</span></div>
+                        }
+                        else
+                        {
+                            <span class="vf-av grande">@Iniciais(sel.Usuario)</span>
+                            <div><h2>@NomeBonito(sel.Usuario)</h2><span>@sel.Usuario@(sel.Total > 0 ? $" · {Posicao(r, sel)}ª da equipe" : "")</span></div>
+                        }
+                    </header>
+
+                    <div class="vf-meio">
+                        <div class="vf-numero">
+                            <strong>@Fmt(total)</strong>
+                            <p>@Frase(r, sel)</p>
+                        </div>
+                        @if (fatias.Count > 0)
+                        {
+                            <div class="vf-rosca">
+                                <svg viewBox="0 0 120 120" aria-hidden="true">
+                                    @{ double acc = 0; const double C = 2 * Math.PI * 48; }
+                                    @foreach (var f in fatias)
+                                    {
+                                        var len = f.n * C / tot;
+                                        <circle cx="60" cy="60" r="48" fill="none" stroke="@f.cor" stroke-width="15"
+                                                stroke-dasharray="@($"{Math.Max(0, len - (fatias.Count > 1 ? 1.5 : 0)):0.##} {C:0.##}".Replace(',', '.'))"
+                                                stroke-dashoffset="@((-acc).ToString("0.##", CultureInfo.InvariantCulture))" transform="rotate(-90 60 60)" />
+                                        acc += len;
+                                    }
+                                </svg>
+                                <ul>
+                                    @foreach (var f in fatias)
+                                    {
+                                        <li><i style="background:@f.cor"></i><span>@f.nome</span><b>@Fmt(f.n)</b></li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                    </div>
+
+                    @if (serie.Count > 1)
+                    {
+                        var maxD = Math.Max(1, serie.Max(s => s.n));
+                        var melhor = serie.OrderByDescending(s => s.n).First();
+                        var passo = serie.Count > 31 ? (int)Math.Ceiling(serie.Count / 31.0) : 1;
+                        <div class="vf-dias">
+                            <div class="vf-dias-tit"><b>Dia a dia</b>@if (melhor.n > 0) { <span>melhor dia: @Texto.Dmy(melhor.d)[..5], com @Fmt(melhor.n)</span> }</div>
+                            <div class="vf-barras">
+                                @for (int i = 0; i < serie.Count; i++)
+                                {
+                                    var s = serie[i];
+                                    <div class="vf-col @(s.d == melhor.d && s.n > 0 ? "top" : "")" title="@($"{Texto.Dmy(s.d)} ({Texto.DiaSemana(s.d)}): {Fmt(s.n)}")">
+                                        <i style="height:@((s.n * 100.0 / maxD).ToString("0.#", CultureInfo.InvariantCulture))%"></i>
+                                        <span>@(i % passo == 0 ? s.d.Day.ToString() : "")</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </section>
+            </div>
+        }
     </ChildContent>
 </Pagina>
 
 @code {
     protected override string Chave => "volume";
-    readonly List<ColunaTab> _colsNao = new() { new("Usuário da lista", 0), new("Parecido no compilado", 200) };
     string _dia = "";
     bool _comLinhas;
     string? _ass;
-    List<(string, long, string?)> _top = new();
-    List<LinhaTab> _linhasNao = new(), _linhas = new();
-    List<ColunaTab> _cols = new();
+    string? _sel;   // null = primeiro da lista; "*" = equipe toda
 
     DateOnly? Dia() => _dia == "" ? null : DateOnly.Parse(_dia, CultureInfo.InvariantCulture);
     void MudarDia(ChangeEventArgs e) { _dia = e.Value?.ToString() ?? ""; _ass = null; }
@@ -75,42 +164,89 @@
         {
             E.VolRes = null;
             if (!E.Carregando) E.SubVol = "Anexe o compilado e a lista de usuários: o programa mostra quanto cada um executou.";
-            _top = new(); _linhasNao = new(); Tabela(null);
             return;
         }
         var r = E.VolRes = Compilados.VolumeUsuarios(comp, E.VolLista, Dia());
         E.SubVol = $"Cruzamento de {Fmt(E.VolLista.Count)} usuários com {Fmt(r.TotalBase)} linhas do compilado" + (Dia() is DateOnly d ? $" · dia {Texto.Dmy(d)}" : "");
-        _top = r.Linhas.Where(x => x.Total > 0).Select(x => (x.Usuario, x.Total, (string?)"var(--blue)")).ToList();
-        _linhasNao = r.Nao.Select(x => LinhaTab.De(x.Usuario, x.Sugestao != "" ? x.Sugestao : "—")).ToList();
-        Tabela(r);
     }
 
-    void Tabela(ResultadoVolumeUsuarios? r)
+    LinhaVolumeUsuario? Selecionado(ResultadoVolumeUsuarios r)
     {
-        var procs = r?.Procs ?? new();
-        _cols = new() { new("Usuário", 0), new("Total", 90, 'c') };
-        _cols.AddRange(procs.Select(p => new ColunaTab(Texto.Lower(p).Length > 0 ? char.ToUpperInvariant(p[0]) + Texto.Lower(p)[1..] : p, Math.Max(110, 9 * p.Length + 24), 'c')));
-        _cols.AddRange(new ColunaTab[] { new("Dias", 60, 'c'), new("Média/dia", 90, 'c'), new("Situação", 190) });
-        _linhas = r == null ? new() : r.Linhas.Select(x =>
+        if (_sel == "*") return null;
+        var achados = r.Linhas.Where(x => x.Achado).ToList();
+        return achados.FirstOrDefault(x => x.Chave == _sel) ?? achados.FirstOrDefault(x => x.Total > 0) ?? achados.FirstOrDefault();
+    }
+
+    static int Posicao(ResultadoVolumeUsuarios r, LinhaVolumeUsuario x) => r.Linhas.Count(o => o.Total > x.Total) + 1;
+
+    static string NomeBonito(string u)
+    {
+        var partes = u.Split(new[] { '.', '_', ' ', '-' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')).Where(p => p.Length > 0).ToList();
+        if (partes.Count == 0) return u;
+        return string.Join(" ", partes.Select(p => char.ToUpperInvariant(p[0]) + p[1..].ToLowerInvariant()));
+    }
+
+    static string Iniciais(string u)
+    {
+        var n = NomeBonito(u).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return n.Length == 0 ? "?" : n.Length == 1 ? n[0][..Math.Min(2, n[0].Length)].ToUpperInvariant() : $"{n[0][0]}{n[^1][0]}";
+    }
+
+    static string NomeProc(string p) => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + Texto.Lower(p)[1..];
+
+    static Dictionary<string, long> SomaProcs(ResultadoVolumeUsuarios r)
+    {
+        var d = new Dictionary<string, long>();
+        foreach (var l in r.Linhas) foreach (var (k, v) in l.Procs) d[k] = d.GetValueOrDefault(k) + v;
+        return d;
+    }
+
+    static readonly string[] Cores = { "var(--accent)", "var(--accent2)", "var(--amber)", "var(--blue)", "#F472B6", "var(--green)" };
+
+    static List<(string nome, long n, string cor)> Fatias(Dictionary<string, long> procs)
+    {
+        var o = procs.Where(x => x.Value > 0).OrderByDescending(x => x.Value).ToList();
+        var lista = o.Take(o.Count > 6 ? 5 : 6).Select((x, i) => (NomeProc(x.Key), x.Value, Cores[i])).ToList();
+        if (o.Count > 6) lista.Add(("Outros", o.Skip(5).Sum(x => x.Value), "var(--muted)"));
+        return lista;
+    }
+
+    static List<(DateOnly d, long n)> SerieDias(ResultadoVolumeUsuarios r, LinhaVolumeUsuario? sel)
+    {
+        if (r.DiasMatriz.Count == 0) return new();
+        long[] v;
+        if (sel == null)
         {
-            var sit = x.Total > 0 ? "OK" : x.Achado ? "Sem registro neste dia" : "Não encontrado";
-            var l = new LinhaTab
-            {
-                Valores = new object?[] { x.Usuario, Fmt(x.Total) }.Concat(procs.Select(p => (object?)Fmt(x.Procs.GetValueOrDefault(p))))
-                    .Concat(new object?[] { x.Dias, Fv(x.Media), sit }).ToArray(),
-                Chaves = new object?[] { x.Usuario, x.Total }.Concat(procs.Select(p => (object?)x.Procs.GetValueOrDefault(p)))
-                    .Concat(new object?[] { x.Dias, x.Media, sit }).ToArray(),
-                Erro = sit == "Não encontrado",
-                Celulas = new() { [1] = new EstiloCelula(Negrito: true) },
-            };
-            return l;
-        }).ToList();
+            v = new long[r.DiasMatriz.Count];
+            foreach (var (_, val) in r.Matriz) for (int i = 0; i < v.Length; i++) v[i] += val[i];
+        }
+        else v = r.Matriz.FirstOrDefault(m => m.usuario == sel.Usuario).valores ?? new long[r.DiasMatriz.Count];
+        return r.DiasMatriz.Select((d, i) => (d, v[i])).ToList();
+    }
+
+    string Frase(ResultadoVolumeUsuarios r, LinhaVolumeUsuario? sel)
+    {
+        var part = r.TotalBase > 0 ? r.Total * 100.0 / r.TotalBase : 0;
+        if (sel == null)
+        {
+            var media = r.Encontrados > 0 ? r.Total / (double)r.Encontrados : 0;
+            var t = $"execuções de {Fmt(r.Encontrados)} {(r.Encontrados == 1 ? "pessoa" : "pessoas")}, {Fv(part)}% das {Fmt(r.TotalBase)} linhas do compilado. Em média, {Fv(media)} por pessoa.";
+            if (r.ZeradosNoDia.Count > 0) t += $" {Fmt(r.ZeradosNoDia.Count)} da lista não {(r.ZeradosNoDia.Count == 1 ? "teve" : "tiveram")} registro neste dia.";
+            return t;
+        }
+        if (sel.Total == 0) return "Nenhuma execução neste dia. A pessoa aparece no compilado em outros dias.";
+        var mediaEq = r.Encontrados > 0 ? r.Total / (double)r.Encontrados : 0;
+        var dif = mediaEq > 0 ? (sel.Total - mediaEq) * 100 / mediaEq : 0;
+        var comp = Math.Abs(dif) < 0.5 ? "Isso está na média da equipe" : $"Isso é {Texto.Fv(Math.Abs(dif), 0)}% {(dif > 0 ? "acima" : "abaixo")} da média da equipe";
+        var dias = sel.Dias == 1 ? "em 1 dia" : $"em {sel.Dias} dias, {Fv(sel.Media)} por dia";
+        return $"execuções {dias}. {comp} e {Fv(r.Total > 0 ? sel.Total * 100.0 / r.Total : 0)}% de tudo o que a equipe fez.";
     }
 
     async Task AbrirCompilado(List<Arquivo> cs)
     {
         await E.Executar(prog => Compilados.Preparar(cs, prog),
-            async b => { E.VolComp = b; _dia = ""; _ass = null; await Task.CompletedTask; },
+            async b => { E.VolComp = b; _dia = ""; _ass = null; _sel = null; await Task.CompletedTask; },
             async ex => { _ass = null; await J.Erro("Erro ao ler o compilado", Estado.Mensagem(ex)); },
             (s, _) => E.SubVol = $"Lendo {cs.Count} compilado(s)… {s}s");
     }
