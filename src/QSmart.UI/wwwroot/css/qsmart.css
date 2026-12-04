@@ -3717,3 +3717,12 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .ac-bts button[disabled] { opacity: .6; cursor: default; }
 .ac-bts .ac-lixo:hover { border-color: #DC2626; color: #DC2626; }
 @media (max-width: 640px) { .ac-item { flex-wrap: wrap; } .ac-bts { width: 100%; justify-content: flex-end; } }
+
+/* Volume: lista de usuários gravada */
+.vl-gravada { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); color: var(--ink); font-size: 13px; line-height: 1.45; }
+.vl-gravada > svg { flex: none; margin-top: 2px; color: var(--accent, #7C3AED); }
+.vl-gravada small { display: block; color: var(--muted); font-size: 11.5px; }
+.vl-msg { margin: 8px 2px 0; font-size: 12.5px; color: var(--muted); }
+.vl-remover { margin-right: auto; }
+.vl-remover:hover { color: #DC2626; border-color: #DC2626; }
+.modal.vl-modal { width: min(660px, 100%); }

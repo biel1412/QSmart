@@ -125,12 +125,22 @@
         E.VolLista = lista; E.VolListaNome = a.Nome; _ass = null;
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        // lista gravada abre sozinha quando ainda não há lista nesta sessão
+        if (E.VolLista.Count > 0) return;
+        var (l, _) = await Dialogos.DlgListaUsuarios.Ler(E);
+        if (l.Count > 0) { E.VolLista = l; E.VolListaNome = "lista gravada"; _ass = null; }
+    }
+
     async Task ColarLista()
     {
-        var txt = await J.Entrada("Colar lista de usuários", "Um usuário por linha (ex.: gabriel.militz). Vírgula ou ponto e vírgula também servem.", string.Join("\n", E.VolLista), true);
+        var txt = await J.Abrir<string>(typeof(Dialogos.DlgListaUsuarios), new() { ["Valor"] = string.Join("\n", E.VolLista) });
         if (txt == null) return;
-        E.VolLista = Compilados.ExtrairUsuarios(new[] { txt });
-        E.VolListaNome = "lista colada";
+        var l = Compilados.ExtrairUsuarios(new[] { txt });
+        var (gravada, _) = await Dialogos.DlgListaUsuarios.Ler(E);
+        E.VolLista = l;
+        E.VolListaNome = gravada.Count > 0 && gravada.SequenceEqual(l) ? "lista gravada" : "lista colada";
         _ass = null;
     }
 

@@ -1,0 +1,72 @@
+@* Volume por usuário: colar a lista e gravar/remover a lista para as próximas vezes *@
+@inject Estado E
+
+<Modal Titulo="Lista de usuários" Classe="vl-modal" Texto="Um usuário por linha (ex.: gabriel.militz). Vírgula ou ponto e vírgula também servem." AoCancelar="() => Fechar(null)">
+    <ChildContent>
+        <textarea class="campo area" rows="12" @bind="Valor" @bind:event="oninput" id="dlg-campo"></textarea>
+        <div class="vl-gravada">
+            <Icone Nome="@(_gravados > 0 ? "check" : "info")" Tamanho="15" />
+            <span>
+                @if (_gravados > 0) { <text>Lista gravada: <b>@_gravados usuário@(_gravados == 1 ? "" : "s")</b>@(_em != "" ? $" · gravada em {_em}" : ""). Ela abre sozinha nas próximas vezes.</text> }
+                else { <text>Nenhuma lista gravada. Use “Gravar usuários” para não precisar colar de novo.</text> }
+                <small>Gravada @E.Dados.OndeGrava.</small>
+            </span>
+        </div>
+        @if (_msg != "") { <p class="vl-msg">@_msg</p> }
+    </ChildContent>
+    <Rodape>
+        @if (_gravados > 0) { <button class="btn btn-sec vl-remover" @onclick="Remover"><Icone Nome="lixo" Tamanho="15" /> Remover gravados</button> }
+        <button class="btn btn-sec" @onclick="Gravar" disabled="@(Usuarios().Count == 0)"><Icone Nome="salvar" Tamanho="15" /> Gravar usuários</button>
+        <button class="btn btn-sec" @onclick="() => Fechar(null)">Cancelar</button>
+        <button class="btn btn-pri" @onclick="() => Fechar(Valor)">Usar lista</button>
+    </Rodape>
+</Modal>
+
+@code {
+    public const string Arquivo = "volume_usuarios.json";
+    [Parameter] public string Valor { get; set; } = "";
+    [Parameter] public Action<object?> Fechar { get; set; } = _ => { };
+    [Inject] Navegador Nav { get; set; } = null!;
+    int _gravados;
+    string _em = "", _msg = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var (lista, em) = await Ler(E);
+        _gravados = lista.Count; _em = em;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool primeira) { if (primeira) await Nav.Focar("dlg-campo"); }
+
+    List<string> Usuarios() => QSmart.Core.Compilados.ExtrairUsuarios(new[] { Valor ?? "" });
+
+    async Task Gravar()
+    {
+        var l = Usuarios();
+        if (l.Count == 0) return;
+        var j = new System.Text.Json.Nodes.JsonObject { ["usuarios"] = new System.Text.Json.Nodes.JsonArray(l.Select(x => (System.Text.Json.Nodes.JsonNode?)x).ToArray()), ["em"] = DateTime.Now.ToString("dd/MM/yyyy HH:mm") };
+        if (await E.Dados.GravarArquivo(Arquivo, j.ToJsonString()))
+        { _gravados = l.Count; _em = j["em"]!.GetValue<string>(); _msg = $"✓ {l.Count} usuário{(l.Count == 1 ? "" : "s")} gravado{(l.Count == 1 ? "" : "s")}."; }
+        else _msg = $"Não foi possível gravar {E.Dados.OndeGrava}.";
+    }
+
+    async Task Remover()
+    {
+        if (!await E.Janelas.Pergunta("Lista de usuários", "Remover a lista gravada? A lista que está na caixa continua para usar agora.")) return;
+        await E.Dados.ApagarArquivo(Arquivo);
+        _gravados = 0; _em = ""; _msg = "Lista gravada removida.";
+    }
+
+    /// <summary>Lista gravada (vazia se não houver).</summary>
+    public static async Task<(List<string> lista, string em)> Ler(Estado e)
+    {
+        try
+        {
+            var t = await e.Dados.LerArquivo(Arquivo);
+            if (string.IsNullOrWhiteSpace(t) || System.Text.Json.Nodes.JsonNode.Parse(t) is not System.Text.Json.Nodes.JsonObject o) return (new(), "");
+            var l = (o["usuarios"] as System.Text.Json.Nodes.JsonArray ?? new()).Select(x => x?.GetValue<string>() ?? "").Where(x => x != "").ToList();
+            return (l, o["em"]?.GetValue<string>() ?? "");
+        }
+        catch { return (new(), ""); }
+    }
+}
