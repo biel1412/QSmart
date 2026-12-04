@@ -3826,15 +3826,15 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .bt-rot { font-size: 13px; font-weight: 600; color: var(--muted); }
 .bt-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .bt-nota { font-size: 12px; color: var(--muted); }
-.bt-taxa { flex-direction: row; align-items: center; gap: clamp(14px, 2vw, 26px); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)) 0%, var(--surface) 70%); }
+.bt-taxa { flex-direction: row; align-items: center; gap: clamp(14px, 2vw, 26px); background: linear-gradient(135deg, color-mix(in srgb, var(--qs-plataforma) 16%, var(--surface)) 0%, var(--surface) 70%); }
 .bt-anel { width: clamp(96px, 9vw, 150px); height: auto; aspect-ratio: 1; flex: none; }
 .bt-anel circle { fill: none; stroke-width: 18; }
 .bt-anel .rp { stroke: var(--red); opacity: .9; }
-.bt-anel .ap { stroke: var(--accent); stroke-linecap: round; }
+.bt-anel .ap { stroke: var(--qs-plataforma); stroke-linecap: round; }
 .bt-grande { display: block; font-size: clamp(44px, 4.3vw, 76px); font-weight: 800; letter-spacing: -.04em; line-height: 1; margin: 6px 0 12px; font-variant-numeric: tabular-nums; }
 .bt-taxa p { margin: 0; font-size: 14px; color: var(--ink2); line-height: 1.6; }
 .bt-taxa p span { color: var(--muted); }
-.bt-taxa .verde { color: var(--accent); } .bt-taxa .verm { color: var(--red); }
+.bt-taxa .verde { color: var(--qs-plataforma); } .bt-taxa .verm { color: var(--red); }
 .bt-motivo { justify-content: space-between; gap: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--red) 16%, var(--surface)) 0%, var(--surface) 75%); }
 .bt-motivo .bt-rot { color: color-mix(in srgb, var(--red) 70%, var(--ink)); }
 .bt-motivo h3 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); font-weight: 800; letter-spacing: -.02em; line-height: 1.12; }
@@ -3859,7 +3859,7 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .bt-seg > b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-seg > strong { font-size: clamp(22px, 2vw, 28px); font-weight: 800; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .bt-div { display: flex; gap: 2px; height: 8px; border-radius: 5px; overflow: hidden; }
-.bt-div i { background: var(--accent); min-width: 2px; } .bt-div i.rp { background: var(--red); }
+.bt-div i { background: var(--qs-plataforma); min-width: 2px; } .bt-div i.rp { background: var(--red); }
 .bt-seg small { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 .bt-seg em { font-style: normal; font-weight: 700; color: var(--ink2); } .bt-seg em.alto { color: var(--red); }
 .bt-quem { gap: 2px; }
@@ -3873,3 +3873,7 @@ svg .hc-foco { fill: #fff; font-weight: 700; }
 .bt-pessoa em { font-style: normal; font-weight: 800; color: var(--red); font-variant-numeric: tabular-nums; }
 @media (max-width: 1200px) { .bt-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bt-taxa { grid-column: span 2; } }
 @media (max-width: 760px) { .bt-grade { grid-template-columns: 1fr; } .bt-taxa, .bt-segs { grid-column: auto; } .bt-taxa { flex-direction: column; align-items: flex-start; } }
+
+/* cor da plataforma (verde-azulado do QSmart): os temas sazonais não mexem nela */
+:root, [data-tema="claro"] { --qs-plataforma: #0D9488; }
+[data-tema="escuro"] { --qs-plataforma: #2DD4BF; }
