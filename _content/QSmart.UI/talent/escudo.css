@@ -1,0 +1,88 @@
+/* Gerado por tools/talent-escudo.py: desfaz, dentro do Smart Talent (.tl), as regras do QSmart com nomes iguais. Não editar à mão. */
+:where(.tl) [data-tema="claro"] { --bg: revert; --surface: revert; --surface2: revert; --surface3: revert; --ink: revert; --ink2: revert; --muted: revert; --line: revert; --line2: revert; --accent: revert; --accent-h: revert; --on-accent: revert; --accent-soft: revert; --accent2: revert; --grad: revert; --green: revert; --red: revert; --blue: revert; --amber: revert; --purple: revert; --orange: revert; --green-soft: revert; --red-soft: revert; --amber-soft: revert; --orange-soft: revert; --err-bg: revert; --sel: revert; --row-alt: revert; --warn: revert; --side: revert; --side2: revert; --side-ink: revert; --side-muted: revert; --side-hover: revert; --side-active: revert; --side-line: revert; --side-bar: revert; --shadow-1: revert; --shadow-2: revert; --shadow-3: revert; color-scheme: revert; }
+:where(.tl) [data-tema="escuro"] { --bg: revert; --surface: revert; --surface2: revert; --surface3: revert; --ink: revert; --ink2: revert; --muted: revert; --line: revert; --line2: revert; --accent: revert; --accent-h: revert; --on-accent: revert; --accent-soft: revert; --accent2: revert; --green: revert; --red: revert; --blue: revert; --amber: revert; --purple: revert; --orange: revert; --green-soft: revert; --red-soft: revert; --amber-soft: revert; --orange-soft: revert; --err-bg: revert; --sel: revert; --row-alt: revert; --warn: revert; --side: revert; --side2: revert; --side-ink: revert; --side-muted: revert; --side-hover: revert; --side-active: revert; --side-line: revert; --shadow-1: revert; --shadow-2: revert; --shadow-3: revert; color-scheme: revert; }
+:where(.tl) button, :where(.tl) input, :where(.tl) select, :where(.tl) textarea { font: revert; color: revert; }
+:where(.tl) a { color: revert; }
+:where(.tl) .aviso { color: revert; font-size: revert; }
+:where(.tl) .ic { flex: revert; }
+:where(.tl) .app { display: revert; grid-template-columns: revert; height: revert; transition: revert; }
+:where(.tl) .principal { display: revert; flex-direction: revert; min-width: revert; height: revert; }
+:where(.tl) .lateral { position: revert; z-index: revert; display: revert; flex-direction: revert; gap: revert; height: revert; overflow: revert; padding: revert; color: revert; background: revert; }
+:where(.tl) .lateral::after { content: revert; position: revert; right: revert; top: revert; bottom: revert; width: revert; background: revert; }
+:where(.tl) .marca { display: revert; align-items: revert; gap: revert; height: revert; padding: revert; flex: revert; }
+:where(.tl) .menu { display: revert; flex-direction: revert; gap: revert; overflow-y: revert; overflow-x: revert; flex: revert; scrollbar-width: revert; margin: revert; padding: revert; }
+:where(.tl) .lateral .item { position: revert; display: revert; align-items: revert; gap: revert; height: revert; padding: revert; border: revert; border-radius: revert; background: revert; color: revert; text-decoration: revert; cursor: revert; white-space: revert; font-weight: revert; font-size: revert; transition: revert; flex: revert; width: revert; text-align: revert; }
+:where(.tl) .lateral .item:hover { background: revert; color: revert; }
+:where(.tl) .lateral .item:focus-visible { outline: revert; outline-offset: revert; }
+:where(.tl) .lateral .ponto { margin-left: revert; width: revert; height: revert; border-radius: revert; background: revert; box-shadow: revert; }
+:where(.tl) .grupo { margin: revert; padding: revert; font-size: revert; font-weight: revert; letter-spacing: revert; text-transform: revert; color: revert; white-space: revert; line-height: revert; transition: revert; }
+:where(.tl) .rodape { display: revert; align-items: revert; gap: revert; padding: revert; border-top: revert; background: revert; color: revert; font-size: revert; flex: revert; white-space: revert; overflow: revert; }
+:where(.tl) .rodape .fonte { display: revert; align-items: revert; gap: revert; }
+:where(.tl) .rodape .fonte i { font-style: revert; color: revert; font-size: revert; }
+:where(.tl) .rodape .fonte i.on { color: revert; }
+:where(.tl) .rodape b { color: revert; font-weight: revert; }
+:where(.tl) .pagina { display: revert; flex-direction: revert; min-height: revert; }
+:where(.tl) .kpi { position: revert; min-width: revert; padding: revert; border-right: revert; border-bottom: revert; margin: revert; background: revert; transition: revert; }
+:where(.tl) .kpi:hover { background: revert; }
+:where(.tl) .painel { background: revert; border: revert; border-radius: revert; box-shadow: revert; display: revert; flex-direction: revert; min-width: revert; padding: revert; }
+:where(.tl) .btn { display: revert; align-items: revert; gap: revert; height: revert; padding: revert; border-radius: revert; border: revert; background: revert; color: revert; font-weight: revert; font-size: revert; cursor: revert; white-space: revert; transition: revert; position: revert; user-select: revert; }
+:where(.tl) .btn:hover { border-color: revert; background: revert; }
+:where(.tl) .btn:active { transform: revert; }
+:where(.tl) .btn:focus-visible { outline: revert; outline-offset: revert; }
+:where(.tl) .btn[disabled] { opacity: revert; cursor: revert; pointer-events: revert; }
+:where(.tl) .btn.ativo { background: revert; border-color: revert; color: revert; }
+:where(.tl) .btn input[type=file] { display: revert; }
+:where(.tl) .chip { height: revert; padding: revert; border-radius: revert; border: revert; background: revert; cursor: revert; font-weight: revert; font-size: revert; color: revert; transition: revert; }
+:where(.tl) .chip:hover { border-color: revert; }
+:where(.tl) .chip.ativo { background: revert; border-color: revert; color: revert; }
+:where(.tl) .segmentado { display: revert; border: revert; border-radius: revert; overflow: revert; flex: revert; }
+:where(.tl) .segmentado .seg { border: revert; border-right: revert; background: revert; padding: revert; color: revert; font-weight: revert; cursor: revert; }
+:where(.tl) .segmentado .seg:last-child { border-right: revert; }
+:where(.tl) .segmentado .seg.on { background: revert; color: revert; font-weight: revert; }
+:where(.tl) .campo { height: revert; padding: revert; border: revert; border-radius: revert; background: revert; color: revert; outline: revert; min-width: revert; transition: revert; }
+:where(.tl) .campo:focus { border-color: revert; box-shadow: revert; }
+:where(.tl) .campo.num { width: revert; }
+:where(.tl) select.campo { padding-right: revert; appearance: revert; cursor: revert; background-image: revert; background-repeat: revert; background-position: revert; background-size: revert; }
+:where(.tl) input[type=checkbox] { width: revert; height: revert; accent-color: revert; cursor: revert; }
+:where(.tl) .tabela { width: revert; border-collapse: revert; border-spacing: revert; table-layout: revert; font-variant-numeric: revert; }
+:where(.tl) .tabela th { position: revert; top: revert; z-index: revert; background: revert; color: revert; font-weight: revert; font-size: revert; text-align: revert; padding: revert; border-bottom: revert; white-space: revert; overflow: revert; text-overflow: revert; user-select: revert; }
+:where(.tl) .tabela td { height: revert; padding: revert; border-bottom: revert; white-space: revert; overflow: revert; text-overflow: revert; }
+:where(.tl) .tabela tbody tr:nth-child(even) td { background-color: revert; }
+:where(.tl) .tabela tbody tr:hover td { background-color: revert; }
+:where(.tl) .tabela tbody tr.sel td { background-color: revert; }
+:where(.tl) .inicio { padding: revert; display: revert; flex-direction: revert; gap: revert; max-width: revert; }
+:where(.tl) .cartoes { display: revert; grid-template-columns: revert; gap: revert; }
+:where(.tl) .cartao { --c: revert; position: revert; display: revert; gap: revert; align-items: revert; padding: revert; border-radius: revert; background: revert; border: revert; color: revert; text-decoration: revert; box-shadow: revert; transition: revert; overflow: revert; }
+:where(.tl) .cartao::before { content: revert; position: revert; inset: revert; background: revert; opacity: revert; transition: revert; }
+:where(.tl) .cartao:hover { transform: revert; box-shadow: revert; border-color: revert; }
+:where(.tl) .cartao:hover::before { opacity: revert; }
+:where(.tl) .cartao:focus-visible { outline: revert; outline-offset: revert; }
+:where(.tl) .tag { display: revert; align-items: revert; gap: revert; padding: revert; border-radius: revert; font-size: revert; font-weight: revert; }
+@media (max-width: 900px) {
+:where(.tl) .app { grid-template-columns: revert; }
+:where(.tl) .lateral { position: revert; left: revert; top: revert; bottom: revert; width: revert; transform: revert; transition: revert; box-shadow: revert; }
+:where(.tl) .inicio { padding-left: revert; padding-right: revert; }
+:where(.tl) .rodape { padding: revert; }
+:where(.tl) .rodape .fonte:nth-child(n+4) { display: revert; }
+}
+:where(.tl) .opcional { text-transform: revert; font-weight: revert; letter-spacing: revert; opacity: revert; }
+:where(.tl) .lateral .item { --gc: revert; }
+:where(.tl) .lateral .item .ic { box-sizing: revert; padding: revert; margin: revert; border-radius: revert; flex: revert; transition: revert; }
+:where(.tl) .lateral .item:hover .ic { background: revert; color: revert; }
+:where(.tl) .t.g { color: revert; }
+:where(.tl) .t.a { color: revert; }
+:where(.tl) .t.r { color: revert; }
+:where(.tl) .ia-erro { display: revert; gap: revert; align-items: revert; padding: revert; margin-bottom: revert; border-radius: revert; color: revert; background: revert; border: revert; }
+:where(.tl) .ia-erro div { display: revert; flex-direction: revert; gap: revert; }
+:where(.tl) .ia-erro b { color: revert; }
+:where(.tl) .ia-erro span { color: revert; font-size: revert; }
+:where(.tl) .inicio { position: revert; isolation: revert; }
+:where(.tl) .principal { position: revert; }
+:where(.tl) .topo-dir { position: revert; right: revert; top: revert; z-index: revert; display: revert; align-items: revert; gap: revert; }
+@media (max-width: 760px) {
+:where(.tl) .topo-dir { top: revert; right: revert; gap: revert; }
+}
+html[data-festa="natal"] :where(.tl) .lateral { background: revert; }
+html[data-festa="pascoa"] :where(.tl) .lateral { background: revert; }
+html[data-festa="anonovo"] :where(.tl) .lateral { background: revert; }
+html[data-festa="natalsuave"] :where(.tl) .lateral { background: revert; }
