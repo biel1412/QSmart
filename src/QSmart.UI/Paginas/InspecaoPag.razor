@@ -8,22 +8,6 @@
         <button class="btn btn-hero" disabled="@E.Carregando" @onclick="UsarEvolucao">Usar a planilha da Evolução</button>
         <BotaoArquivo Texto="Abrir planilha" Variante="pri" Icone="upload" Aceita=".xlsx,.xlsm" Desativado="E.Carregando" AoEscolher="a => Carregar(a[0])" />
     </Acoes>
-    <Kpis>
-        @if (_s == null)
-        {
-            <Kpi Titulo="Inspeções internas" Cor="blue" /><Kpi Titulo="Dias com inspeção" Cor="muted" /><Kpi Titulo="Média por dia" Cor="green" />
-            <Kpi Titulo="Média por inspetor/dia" Cor="purple" /><Kpi Titulo="Com desvio" Cor="red" />
-        }
-        else
-        {
-            var alvo = _insp != "" ? $" de {_insp}" : "";
-            <Kpi Titulo="Inspeções internas" Cor="blue" Valor="@Fmt(_s.Total)" Detalhe="@($"tipo Interno{alvo}, com ou sem desvio")" />
-            <Kpi Titulo="Dias com inspeção" Cor="muted" Valor="@Fmt(_s.Dias.Count)" Detalhe="@(_s.Dias.Count > 0 ? $"{Texto.Dm(_s.Dias[0])} a {Texto.Dmy(_s.Dias[^1])}" : "sem datas")" />
-            <Kpi Titulo="Média por dia" Cor="green" Valor="@Fv(_s.MediaDia)" Detalhe="inspeções internas por dia com inspeção" />
-            <Kpi Titulo="Média por inspetor/dia" Cor="purple" Valor="@Fv(_s.MediaInspDia)" Detalhe="por inspetor, nos dias em que inspecionou" />
-            <Kpi Titulo="Com desvio" Cor="red" Valor="@Fmt(_s.Desvios)" Detalhe="@($"{F1(_s.Total > 0 ? _s.Desvios / (double)_s.Total * 100 : 0)}% das internas")" />
-        }
-    </Kpis>
     <ChildContent>
         <div class="barra-ferr">
             <span class="rotulo">Mês</span>
@@ -37,31 +21,71 @@
                 @foreach (var n in E.IntRes?.Inspetores ?? new()) { <option value="@n">@n</option> }
             </select>
         </div>
-        <Painel Titulo="Inspeções internas por dia" Estilo="min-height:320px">
-            <Colunas Cols="_cols" Legenda="_legenda" Altura="260px" Vazio="@(E.IntRes == null ? "Abra a planilha de inspeção" : "Nenhuma inspeção interna com data")" />
-        </Painel>
-        <Painel Titulo="Por inspetor" Sangrar="true">
-            <Tabela Colunas="_colsInsp" Linhas="_linhasInsp" Altura="460px" AoDuploClique="FiltrarInspetor" Vazio="@(E.IntRes == null ? "Abra a planilha de inspeção" : "")" />
-        </Painel>
-        <Painel Titulo="Inspetor × dia (quantidade de inspeções internas)" Sangrar="true">
-            <div class="matriz"><Tabela Colunas="_colsMat" Linhas="_linhasMat" Altura="520px" Compacta="true" Vazio="@(E.IntRes == null ? "Abra a planilha de inspeção" : "Sem inspeções com data")" /></div>
-        </Painel>
+
+        @if (_g == null)
+        {
+            <div class="vf-vazio">
+                <Icone Nome="escudo" Tamanho="30" />
+                <b>Abra a planilha de inspeção</b>
+                <span>Ou use a planilha que já foi aberta na Evolução. Cada inspetor vira uma ficha com o total, o dia a dia e o desvio.</span>
+            </div>
+        }
+        else
+        {
+            var g = _g;
+            <div class="if-topo">
+                <h2>@Manchete(g)</h2>
+                <div class="if-medias">
+                    <span><b>@Fv(g.MediaDia)</b> por dia</span>
+                    <span><b>@Fv(g.MediaInspDia)</b> por inspetor/dia</span>
+                    <span>@(g.Dias.Count == 0 ? "sem datas" : $"{g.Dias.Count} dias, de {Texto.Dm(g.Dias[0])} a {Texto.Dm(g.Dias[^1])}")</span>
+                </div>
+            </div>
+            <div class="if-grade">
+                @{ var ordem = OrdemFichas(g); }
+                @for (int k = 0; k < ordem.Count; k++)
+                {
+                    var x = ordem[k]; var grande = k == 0; var pct = x.Total > 0 ? x.Desvios * 100.0 / x.Total : 0;
+                    var nome = x.Inspetor;
+                    <button class="if-ficha @(grande ? "grande" : "") @(_insp == nome ? "on" : "")" @onclick="@(() => Alternar(nome))"
+                            title="@(_insp == nome ? "Clique para ver todos" : $"Clique para filtrar por {nome}")">
+                        <div class="if-cab">
+                            <div><b>@x.Inspetor</b><span>@($"{x.Dias} {(x.Dias == 1 ? "dia" : "dias")}{(x.Ultimo != "" ? $" · última {x.Ultimo[..5]}" : "")}")</span></div>
+                            <svg class="if-anel" viewBox="0 0 44 44" aria-label="@($"{Fv(pct)}% com desvio")">
+                                <circle cx="22" cy="22" r="17" class="fundo" />
+                                @if (x.Desvios > 0) { <circle cx="22" cy="22" r="17" class="parte" stroke-dasharray="@($"{Math.Max(2, 106.8 * pct / 100).ToString("0.#", CultureInfo.InvariantCulture)} 107")" transform="rotate(-90 22 22)" /> }
+                                <text x="22" y="26">@(Texto.Fv(pct, 0))%</text>
+                            </svg>
+                        </div>
+                        <strong>@Fmt(x.Total)</strong>
+                        @if (grande)
+                        {
+                            <p>@FraseGrande(x)</p>
+                        }
+                        @Barras(Serie(g, nome))
+                    </button>
+                }
+                <div class="if-ficha equipe">
+                    <div class="if-cab"><div><b>Equipe toda</b><span>@($"{g.Dias.Count} dias · {Fv(g.Total > 0 ? g.Desvios * 100.0 / g.Total : 0)}% com desvio")</span></div></div>
+                    <strong>@Fmt(g.Total)</strong>
+                    @Barras(g.PorDia.Select(p => (p.dia, p.n, p.d)).ToList())
+                </div>
+            </div>
+            <div class="if-legenda">
+                <span><i class="az"></i>inspeções do dia</span><span><i class="vm"></i>parte com desvio</span><span>o anel mostra a % de desvio de cada inspetor · clique numa ficha para filtrar</span>
+            </div>
+        }
     </ChildContent>
 </Pagina>
 
 @code {
     protected override string Chave => "inspecao";
-    readonly List<ColunaTab> _colsInsp = new() { new("Inspetor", 0), new("Internas", 90, 'c'), new("Com desvio", 100, 'c'), new("Dias", 70, 'c'),
-        new("Média/dia", 95, 'c'), new("Máx. num dia", 120, 'c'), new("Última", 105, 'c') };
-    readonly List<(string, string)> _legenda = new() { ("Sem desvio", "var(--blue)"), ("Com desvio", "var(--red)") };
     string _mes = "", _insp = "";
     List<(int a, int m)> _meses = new();
-    ResumoInternos? _s;
+    ResumoInternos? _s, _g;
+    List<LinhaInterna> _dfMes = new();
     string? _aviso, _ass;
     object? _resRef;
-    List<(string, List<(long, string, string)>, string)> _cols = new();
-    List<LinhaTab> _linhasInsp = new(), _linhasMat = new();
-    List<ColunaTab> _colsMat = new() { new("Inspetor", 200) };
 
     protected override void Entrar()
     {
@@ -99,7 +123,7 @@
     void Calcular()
     {
         var r = E.IntRes;
-        if (r == null) { _s = null; _cols = new(); _linhasInsp = new(); _linhasMat = new(); _aviso = null; return; }
+        if (r == null) { _s = _g = null; _aviso = null; return; }
         if (!ReferenceEquals(_resRef, r))
         {
             _resRef = r;
@@ -112,7 +136,8 @@
         if (ass == _ass) return;
         _ass = ass;
         var dfMes = FiltroMes();
-        var geral = Internos.Resumo(dfMes);
+        var geral = _g = Internos.Resumo(dfMes);
+        _dfMes = dfMes;
         var df = _insp != "" ? dfMes.Where(x => x.Inspetor == _insp).ToList() : dfMes;
         _s = Internos.Resumo(df);
         var outros = r.Origens.Where(kv => kv.Key != "Interno").Sum(kv => kv.Value);
@@ -121,54 +146,68 @@
         if (_s.SemData > 0) avisos.Add($"{Fmt(_s.SemData)} inspeção(ões) interna(s) sem DATA DA INSPECAO válida: entram no total, mas não no gráfico por dia");
         if (r.Copias.Count > 0) avisos.Add("abas copiadas ignoradas: " + string.Join(", ", r.Copias.Select(c => $"{c.dup} (= {c.orig})")));
         _aviso = avisos.Count > 0 ? string.Join(" · ", avisos) : null;
-        _cols = _s.PorDia.Select(x => (Texto.Dm(x.dia), new List<(long, string, string)> { (x.n - x.d, "var(--blue)", "Sem desvio"), (x.d, "var(--red)", "Com desvio") }, Texto.DiaSemana(x.dia))).ToList();
-        _linhasInsp = geral.Inspetores.Select(x => new LinhaTab
-        {
-            Valores = new object?[] { x.Inspetor, Fmt(x.Total), Fmt(x.Desvios), x.Dias, Fv(x.Media), x.Max > 0 ? $"{x.Max} ({x.DiaMax})" : "—", x.Ultimo != "" ? x.Ultimo : "—" },
-            Chaves = new object?[] { x.Inspetor, x.Total, x.Desvios, x.Dias, x.Media, x.Max, x.Ultimo.Length == 10 ? x.Ultimo[6..] + x.Ultimo[3..5] + x.Ultimo[..2] : "" },
-            Tag = x.Inspetor,
-        }).ToList();
-        // matriz inspetor × dia (mapa de calor)
-        _colsMat = new List<ColunaTab> { new("Inspetor", 200) };
-        _colsMat.AddRange(geral.Dias.Select(d => new ColunaTab(Texto.Dm(d), 58, 'c')));
-        _colsMat.Add(new("Total", 70, 'c'));
-        var mx = geral.Matriz.Count > 0 ? geral.Matriz.Max(m => m.valores.DefaultIfEmpty(0).Max()) : 0;
-        _linhasMat = new();
-        foreach (var (nome, v) in geral.Matriz)
-        {
-            var l = new LinhaTab
-            {
-                Valores = new object?[] { nome }.Concat(v.Select(x => (object?)(x > 0 ? x.ToString() : "·"))).Append(Fmt(v.Sum())).ToArray(),
-                Chaves = new object?[] { nome }.Concat(v.Select(x => (object?)x)).Append(v.Sum()).ToArray(),
-                Celulas = new(),
-            };
-            for (int j = 0; j < v.Length; j++)
-                l.Celulas[j + 1] = v[j] > 0 && mx > 0
-                    ? new EstiloCelula(Fundo: $"color-mix(in srgb, var(--blue) {(8 + 42.0 * v[j] / mx).ToString("0.#", CultureInfo.InvariantCulture)}%, transparent)")
-                    : new EstiloCelula(Cor: "var(--muted)");
-            _linhasMat.Add(l);
-        }
-        if (geral.Matriz.Count > 0)
-        {
-            var tot = geral.Dias.Select((_, j) => geral.Matriz.Sum(m => m.valores[j])).ToArray();
-            _linhasMat.Add(new LinhaTab
-            {
-                Valores = new object?[] { "Total do dia" }.Concat(tot.Select(x => (object?)x.ToString())).Append(Fmt(tot.Sum())).ToArray(),
-                Chaves = new object?[] { "~" }.Concat(tot.Select(x => (object?)x)).Append(tot.Sum()).ToArray(),
-                Negrito = true,
-            });
-        }
     }
 
     void MudarMes(ChangeEventArgs e) { _mes = e.Value?.ToString() ?? ""; _ass = null; }
     void MudarInsp(ChangeEventArgs e) { _insp = e.Value?.ToString() ?? ""; _ass = null; }
 
-    void FiltrarInspetor(LinhaTab l)
+    void Alternar(string nome) { _insp = _insp == nome ? "" : nome; _ass = null; }
+
+    List<InspetorInterno> OrdemFichas(ResumoInternos g)
     {
-        var nome = (string)l.Tag!;
-        _insp = _insp == nome ? "" : nome;
-        _ass = null;
+        var l = g.Inspetores.ToList();
+        var i = l.FindIndex(x => x.Inspetor == _insp);
+        if (i > 0) { var x = l[i]; l.RemoveAt(i); l.Insert(0, x); }
+        return l;
     }
+
+    string Manchete(ResumoInternos g)
+    {
+        var n = g.Inspetores.Count;
+        var quem = n == 1 ? "Um inspetor" : $"{(n <= 10 ? new[] { "", "", "Dois", "Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove", "Dez" }[n] : Fmt(n))} inspetores";
+        var des = g.Desvios == 0 ? "nenhum desvio" : g.Desvios == 1 ? "1 desvio" : $"{Fmt(g.Desvios)} desvios";
+        return $"{quem}, {Fmt(g.Total)} {(g.Total == 1 ? "inspeção interna" : "inspeções internas")} e {des}.";
+    }
+
+    string FraseGrande(InspetorInterno x)
+    {
+        var t = $"{(x.Total == 1 ? "inspeção interna" : "inspeções internas")}, {Fv(x.Media)} por dia.";
+        if (x.Max > 0) t += $" O dia mais cheio foi {x.DiaMax}, com {Fmt(x.Max)} {(x.Max == 1 ? "inspeção" : "inspeções")};";
+        t += x.Desvios == 0 ? " nenhuma teve desvio." : x.Desvios == 1 ? " 1 teve desvio." : $" {Fmt(x.Desvios)} tiveram desvio.";
+        if (x.SemData > 0) t += $" {Fmt(x.SemData)} sem data.";
+        return t;
+    }
+
+    List<(DateOnly dia, int n, int d)> Serie(ResumoInternos g, string insp)
+    {
+        var cont = _dfMes.Where(x => x.Inspetor == insp && x.Dia != null).GroupBy(x => x.Dia!.Value)
+            .ToDictionary(k => k.Key, k => (k.Count(), k.Count(y => y.Desvio)));
+        return g.Dias.Select(d => cont.TryGetValue(d, out var v) ? (d, v.Item1, v.Item2) : (d, 0, 0)).ToList();
+    }
+
+    RenderFragment Barras(List<(DateOnly dia, int n, int d)> serie) => __b =>
+    {
+        var mx = Math.Max(1, serie.Count > 0 ? serie.Max(s => s.n) : 1);
+        __b.OpenElement(0, "div"); __b.AddAttribute(1, "class", "if-barras");
+        foreach (var (dia, n, d) in serie)
+        {
+            __b.OpenElement(2, "i");
+            __b.AddAttribute(3, "title", $"{Texto.Dm(dia)} ({Texto.DiaSemana(dia)}): {n}{(d > 0 ? $", {d} com desvio" : "")}");
+            if (n == 0) __b.AddAttribute(4, "class", "zero");
+            else
+            {
+                __b.AddAttribute(5, "style", $"height:{(n * 100.0 / mx).ToString("0.#", CultureInfo.InvariantCulture)}%");
+                if (d > 0)
+                {
+                    __b.OpenElement(6, "u");
+                    __b.AddAttribute(7, "style", $"height:{Math.Max(8, d * 100.0 / n).ToString("0.#", CultureInfo.InvariantCulture)}%");
+                    __b.CloseElement();
+                }
+            }
+            __b.CloseElement();
+        }
+        __b.CloseElement();
+    };
 
     async Task Exportar()
     {

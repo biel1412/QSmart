@@ -9,34 +9,6 @@
     </Acoes>
     <ChildContent>
         @{ var r = E.Resultado; }
-        <div class="rs-topo">
-            <div class="rs-nums">
-                <div><span>Decisões</span><b>@(r != null ? Fmt(r.Aprov + r.Reprov) : "—")</b>
-                    <small>@(r == null ? "aprovações + reprovações" : r.Outros != 0 ? $"{Fmt(r.Outros)} fora da comparação" : "aprovações + reprovações")</small></div>
-                <div><span>Aprovações</span><b class="verde">@(r != null ? Fmt(r.Aprov) : "—")</b><small>@(r != null ? $"{F1(r.PctAprov)}% das decisões" : "")</small></div>
-                <div><span>Reprovações</span><b class="verm">@(r != null ? Fmt(r.Reprov) : "—")</b><small>@(r != null ? $"{F1(r.PctReprov)}% das decisões" : "")</small></div>
-                <div class="rs-motivo"><span>Motivo nº 1</span>
-                    @if (r != null && r.Tipos.Count > 0)
-                    {
-                        var t = r.Tipos[0];
-                        <b>@Texto.Rotulo(t.tipo)</b><small>@($"{Fmt(t.qtd)} ocorrências · {F1(t.qtd / (double)(r.Reprov == 0 ? 1 : r.Reprov) * 100)}% das reprovações")</small>
-                    }
-                    else { <b>—</b><small>@(r != null ? "sem reprovações" : "")</small> }
-                </div>
-            </div>
-            @if (r != null && r.Aprov + r.Reprov > 0)
-            {
-                <div class="rs-barra">
-                    <div class="ap" style="flex:@(Math.Max(r.PctAprov, 0.5).ToString(System.Globalization.CultureInfo.InvariantCulture))" title="@($"Aprovações: {Fmt(r.Aprov)}")">@(r.PctAprov >= 16 ? $"Aprovações · {F1(r.PctAprov)}%" : "")</div>
-                    <div class="rp" style="flex:@(Math.Max(r.PctReprov, 0.5).ToString(System.Globalization.CultureInfo.InvariantCulture))" title="@($"Reprovações: {Fmt(r.Reprov)}")">@(r.PctReprov >= 16 ? $"Reprovações · {F1(r.PctReprov)}%" : "")</div>
-                </div>
-                @if (r.PctReprov < 16) { <div class="rs-barra-leg"><span>@(r.PctAprov < 16 ? $"Aprovações · {F1(r.PctAprov)}%" : "")</span><span class="verm">Reprovações · @F1(r.PctReprov)%</span></div> }
-            }
-            else
-            {
-                <div class="rs-barra vazia">Abra uma planilha para ver a divisão entre aprovações e reprovações</div>
-            }
-        </div>
         <div class="barra-ferr">
             <button class="btn btn-sec" @onclick="Classificar"><Icone Nome="tabela" Tamanho="16" /> Classificar procedimentos</button>
             @foreach (var (chave, rot) in new[] { ("usuarios", "Usuários"), ("segmentos", "Segmentos"), ("dias", "Dias") })
@@ -45,56 +17,151 @@
                 <button class="btn btn-sec @(n > 0 ? "ativo" : "")" @onclick="() => Escolher(chave, rot)"><Icone Nome="filtro" Tamanho="15" /> @(n > 0 ? $"{rot} ({n})" : rot)</button>
             }
             <button class="btn btn-sec" disabled="@(!E.FiltrosResumo.Algum)" @onclick="Limpar">Limpar filtros</button>
-            <span class="mola"></span>
-            <div class="rs-vista" role="tablist" aria-label="Forma de ver">
-                <button class="@(_vista == "mosaico" ? "on" : "")" @onclick="@(() => Vista("mosaico"))" title="Blocos com área proporcional"><Icone Nome="mosaico" Tamanho="15" /> Mosaico</button>
-                <button class="@(_vista == "radial" ? "on" : "")" @onclick="@(() => Vista("radial"))" title="Tudo num círculo: taxa de aprovação, motivos e segmentos"><Icone Nome="radial" Tamanho="15" /> Radial</button>
-            </div>
         </div>
-        @if (!string.IsNullOrEmpty(E.Resultado?.FiltrosTexto))
+        @if (!string.IsNullOrEmpty(r?.FiltrosTexto))
         {
-            <p class="muted">Filtros ativos: @E.Resultado.FiltrosTexto</p>
+            <p class="muted">Filtros ativos: @r.FiltrosTexto</p>
         }
-        @if (_vista == "radial")
+
+        @if (r == null)
         {
-            <Painel Titulo="Visão radial" Nota="por fora: aprovação × reprovação · no meio: motivos · por dentro: segmentos · passe o mouse para destacar">
-                <ResumoRadial Aprov="@(E.Resultado?.Aprov ?? 0)" Reprov="@(E.Resultado?.Reprov ?? 0)"
-                              Tipos="@(E.Resultado?.Tipos.Select(t => (Texto.Rotulo(t.tipo), t.qtd)).ToList() ?? new())"
-                              Segmentos="@(E.Resultado?.Segmentos.Where(x => x.Dev > 0).Select(x => (x.Nome, x.Dev)).ToList() ?? new())"
-                              CoresMotivos="CoresMotivos" Vazio="@(E.Resultado == null ? "Abra uma planilha para começar" : "Sem decisões nesta seleção")" />
-            </Painel>
+            <div class="vf-vazio">
+                <Icone Nome="upload" Tamanho="30" />
+                <b>Abra a planilha de decisões</b>
+                <span>Aparecem aqui a taxa de aprovação, os motivos de reprovação, os segmentos e quem mais devolve.</span>
+            </div>
         }
         else
         {
-        <div class="grade-2">
-            <Painel Titulo="Tipos de reprovação" Nota="área = quantidade · % das reprovações">
-                <MapaAreas Itens="@Tipos().Select(t => (t.Item1, t.Item2)).ToList()" Total="@(E.Resultado?.Reprov ?? 0)" Cores="CoresMotivos"
-                           Vazio="@(E.Resultado == null ? "Abra uma planilha para começar" : "Sem reprovações")" />
-            </Painel>
-            <Painel Titulo="Devolutivas por segmento" Nota="área = quantidade · % das devolutivas">
-                <MapaAreas Itens="@Segmentos().Select(t => (t.Item1, t.Item2)).ToList()" Total="@(E.Resultado?.Reprov ?? 0)"
-                           Vazio="@(E.Resultado == null ? "Abra uma planilha para começar" : "Sem devolutivas")" />
-            </Painel>
-        </div>
+            var dec = r.Aprov + r.Reprov;
+            var mot = r.Tipos;
+            var segs = r.Segmentos.Where(x => x.Apr + x.Dev > 0).OrderByDescending(x => x.Apr + x.Dev).ToList();
+            <div class="bt-grade">
+                <section class="bt-card bt-taxa">
+                    <svg class="bt-anel" viewBox="0 0 170 170" aria-hidden="true">
+                        <circle cx="85" cy="85" r="64" class="rp" />
+                        @if (r.PctAprov > 0) { <circle cx="85" cy="85" r="64" class="ap" stroke-dasharray="@($"{Math.Max(1, 402.1 * r.PctAprov / 100 - (r.PctReprov > 0 ? 4 : 0)).ToString("0.#", CultureInfo.InvariantCulture)} 403")" transform="rotate(-90 85 85)" /> }
+                    </svg>
+                    <div>
+                        <span class="bt-rot">Taxa de aprovação</span>
+                        <strong class="bt-grande">@(dec > 0 ? F1(r.PctAprov).Replace('.', ',') + "%" : "—")</strong>
+                        <p><b class="verde">@Fmt(r.Aprov)</b> aprovadas e <b class="verm">@Fmt(r.Reprov)</b> reprovadas<br />
+                            <span>em @Fmt(dec) decisões@(r.Devolver + r.Reprovar > 0 ? $" · {Fmt(r.Devolver)} devolver, {Fmt(r.Reprovar)} reprovar" : "")@(r.Outros != 0 ? $" · {Fmt(r.Outros)} fora da comparação" : "")</span></p>
+                    </div>
+                </section>
+
+                <section class="bt-card bt-motivo">
+                    <span class="bt-rot">Motivo nº 1</span>
+                    @if (mot.Count > 0)
+                    {
+                        var t = mot[0];
+                        <h3>@Texto.Rotulo(t.tipo)</h3>
+                        <div class="bt-motivo-num">
+                            <strong>@Fmt(t.qtd)</strong>
+                            <span>@(F1(t.qtd * 100.0 / Math.Max(1, r.Reprov)).Replace('.', ','))% das reprovações<br />1 em cada @Fmt(Math.Max(1, (long)Math.Round(dec / (double)Math.Max(1, t.qtd)))) decisões</span>
+                        </div>
+                    }
+                    else { <h3>Sem reprovações</h3> }
+                </section>
+
+                <section class="bt-card bt-outros">
+                    <span class="bt-rot">@(mot.Count > 1 ? "Os outros motivos" : "Motivos")</span>
+                    @if (mot.Count <= 1) { <p class="muted" style="margin:10px 0 0">Nenhum outro motivo nesta seleção.</p> }
+                    else
+                    {
+                        var mx = Math.Max(1, mot[0].qtd);
+                        var lista = _todosMotivos ? mot.Skip(1).ToList() : mot.Skip(1).Take(5).ToList();
+                        <div class="bt-mots @(_todosMotivos ? "todos" : "")">
+                            @foreach (var (tipo, qtd) in lista)
+                            {
+                                <div class="bt-mot" title="@($"{Fmt(qtd)} · {F1(qtd * 100.0 / Math.Max(1, r.Reprov)).Replace('.', ',')}% das reprovações")">
+                                    <span>@Texto.Rotulo(tipo)</span><b>@Fmt(qtd)</b>
+                                    <i><i style="width:@((qtd * 100.0 / mx).ToString("0.#", CultureInfo.InvariantCulture))%"></i></i>
+                                </div>
+                            }
+                        </div>
+                        @if (mot.Count > 6)
+                        {
+                            <button class="bt-link" @onclick="@(() => _todosMotivos = !_todosMotivos)">@(_todosMotivos ? "mostrar menos" : $"+ {mot.Count - 6} {(mot.Count - 6 == 1 ? "motivo" : "motivos")} · ver todos")</button>
+                        }
+                    }
+                </section>
+
+                <section class="bt-card bt-segs">
+                    <div class="bt-cab"><span class="bt-rot">Segmentos</span><span class="bt-nota">clique para filtrar</span></div>
+                    @if (segs.Count == 0) { <p class="muted">Sem segmentos nesta seleção.</p> }
+                    <div class="bt-segs-grade">
+                        @foreach (var x in segs)
+                        {
+                            var sg = x; var tot = x.Apr + x.Dev; var tx = tot > 0 ? x.Dev * 100.0 / tot : 0;
+                            var on = E.FiltrosResumo.Segmentos.Contains(x.Segmento);
+                            <button class="bt-seg @(on ? "on" : "")" @onclick="@(() => AlternarFiltro("segmentos", sg.Segmento))" title="@(on ? "Tirar o filtro" : $"Filtrar por {sg.Nome}")">
+                                <b>@x.Nome</b>
+                                <strong>@Fmt(tot)</strong>
+                                <span class="bt-div"><i style="flex:@x.Apr"></i><i class="rp" style="flex:@x.Dev"></i></span>
+                                <small><em class="@(tx > _txMedia + 1 ? "alto" : "")">@(F1(tx).Replace('.', ','))% devolvido</em><br />@Fmt(x.Apr) aprov. · @Fmt(x.Dev) devol.</small>
+                            </button>
+                        }
+                    </div>
+                </section>
+
+                <section class="bt-card bt-quem">
+                    <span class="bt-rot">Quem mais devolve</span>
+                    @{ var quem = QuemMaisDevolve(r); }
+                    @if (quem.Count == 0) { <p class="muted" style="margin:10px 0 0">Ninguém devolveu nesta seleção.</p> }
+                    @foreach (var u in quem)
+                    {
+                        var uu = u; var on = E.FiltrosResumo.Usuarios.Contains(u.Usuario);
+                        <button class="bt-pessoa @(on ? "on" : "")" @onclick="@(() => AlternarFiltro("usuarios", uu.Usuario))" title="@(on ? "Tirar o filtro" : $"Filtrar por {uu.Usuario}")">
+                            <span class="vf-av">@Iniciais(u.Usuario)</span>
+                            <span><b>@NomeBonito(u.Usuario)</b><small>@Fmt(u.Aprovacoes + u.Devolutivas) decisões · @Fmt(u.Devolutivas) devol.</small></span>
+                            <em>@(F1(u.Taxa * 100).Replace('.', ','))%</em>
+                        </button>
+                    }
+                </section>
+            </div>
         }
     </ChildContent>
 </Pagina>
 
 @code {
     protected override string Chave => "resumo";
-    string _vista = "mosaico";
 
-    protected override async Task OnInitializedAsync()
+    bool _todosMotivos;
+    double _txMedia => E.Resultado is { } r && r.Aprov + r.Reprov > 0 ? r.PctReprov : 0;
+
+    List<LinhaUsuario> QuemMaisDevolve(ResultadoResumo r)
     {
-        await base.OnInitializedAsync();
-        try { if (await E.Nav.Ler("resumo_vista") is "radial") _vista = "radial"; } catch { }
+        var com = r.Todos.Where(u => u.Aprovacoes + u.Devolutivas > 0).ToList();
+        if (com.Count == 0) return new();
+        // evita que quem decidiu pouquíssimo apareça no topo por acaso
+        var media = com.Average(u => (double)(u.Aprovacoes + u.Devolutivas));
+        var minimo = Math.Max(5, media * 0.2);
+        return com.Where(u => u.Devolutivas > 0 && u.Aprovacoes + u.Devolutivas >= minimo)
+            .OrderByDescending(u => u.Taxa).ThenByDescending(u => u.Devolutivas).Take(4).ToList();
     }
 
-    async Task Vista(string v)
+    void AlternarFiltro(string chave, string valor)
     {
-        _vista = v;
-        try { await E.Nav.Gravar("resumo_vista", v); } catch { }
+        var atual = new HashSet<string>(E.FiltrosResumo.Get(chave));
+        if (!atual.Remove(valor)) atual = new() { valor };
+        E.FiltrosResumo.Set(chave, atual);
+        E.RecalcularResumo();
+        E.Notificar();
     }
+
+    static string NomeBonito(string u)
+    {
+        var p = u.Split(new[] { '.', '_', ' ', '-' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.TrimEnd("0123456789".ToCharArray())).Where(x => x.Length > 0).ToList();
+        return p.Count == 0 ? u : string.Join(" ", p.Select(x => char.ToUpperInvariant(x[0]) + x[1..].ToLowerInvariant()));
+    }
+
+    static string Iniciais(string u)
+    {
+        var n = NomeBonito(u).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return n.Length == 0 ? "?" : n.Length == 1 ? n[0][..Math.Min(2, n[0].Length)].ToUpperInvariant() : $"{n[0][0]}{n[^1][0]}";
+    }
+
     static readonly string[] CoresMotivos = { "#F43F5E", "#FB7185", "#F97316", "#FB923C", "#F59E0B", "#EAB308", "#A855F7", "#8B5CF6", "#C084FC", "#E879F9" };
 
     List<(string, long, string?)> Tipos() => E.Resultado == null ? new() :
